@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sample } from '../lib/sample';
 import {
-  activeDays, blank, breakdown, chapterAt, complete, completeChapter, descendants, keepDone, longestStreak, move, newLesson,
+  activeDays, arrange, blank, breakdown, chapterAt, complete, completeChapter, descendants, keepDone, longestStreak, move, newLesson,
   parseChapters, parseYouTube, pathFor, plans, progress, removeCourse, removePlan, schedule, schema, shift, splitEvenly, stamp, streak, toMinutes,
   type Data, type Plan, type Task,
 } from '../lib/study';
@@ -289,4 +289,17 @@ test('deleting a course removes its unfinished plan and keeps notes, links and h
   assert.equal(data.notes[0].lesson, '', 'note kept but unlinked');
   assert.equal(data.links[0].course, '', 'resource kept but unlinked');
   assert.ok(schema.safeParse(data).success, 'workspace stays valid');
+});
+
+test('courses can be put in study order without moving the others', () => {
+  const data = blank('Tester');
+  for (const [key, category] of [['js', 'web'], ['agentic', 'ai'], ['genai', 'ai'], ['fastapi', 'ai']]) {
+    data.courses.push({ id: key, name: key, creator: '', category, color: '#5355de', archived: false, current: '', touched: 0, playlist: '', lessons: [] });
+  }
+  arrange(data, ['fastapi', 'genai', 'agentic']);
+  assert.deepEqual(data.courses.map(c => c.id), ['js', 'fastapi', 'genai', 'agentic'], 'AI courses reordered, JavaScript stays first');
+  arrange(data, ['agentic', 'js']);
+  assert.deepEqual(data.courses.map(c => c.id), ['agentic', 'fastapi', 'genai', 'js'], 'only the listed courses swap places');
+  arrange(data, ['fastapi', 'unknown']);
+  assert.deepEqual(data.courses.map(c => c.id), ['agentic', 'fastapi', 'genai', 'js'], 'unknown ids change nothing');
 });

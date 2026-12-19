@@ -12,7 +12,7 @@ import { colors, includes, isSignature, schema, stamp, streak } from '@/lib/stud
 import { backup, Logo, useStudy } from './workspace';
 import { Header, IconButton, Modal, Palette } from './ui';
 import { Dashboard, Analytics } from './dashboard';
-import { Courses, CourseEditor, Categories } from './courses';
+import { Courses, CourseEditor, CourseOrder, Categories } from './courses';
 import { Classroom, Notes, NoteDialog, Saved } from './classroom';
 import { Planner, PlanEditor, TaskEditor } from './planner';
 import { Problems, Resources, Quizzes, ProblemForm, ResourceForm, QuizForm, Attempt } from './practice';
@@ -131,7 +131,7 @@ function Dialogs() {
   if (!popup) return null;
   const dialogs = { course: CourseEditor, category: Categories, plan: PlanEditor, task: TaskEditor,
     search: CommandMenu, problem: ProblemForm, resource: ResourceForm, quiz: QuizForm, attempt: Attempt, note: NoteDialog,
-    chapters: ChapterDialog, timer: null };
+    chapters: ChapterDialog, order: CourseOrder, timer: null };
   const Component = dialogs[popup.kind];
   return Component ? <Component key={`${popup.kind}-${popup.id}`} /> : null;
 }

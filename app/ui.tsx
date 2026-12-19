@@ -2,7 +2,7 @@
 
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Search, Plus, BookOpen, Check, Trash2, type LucideIcon } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { pathFor } from '@/lib/study';
 import { useStudy } from './workspace';
 
@@ -11,26 +11,28 @@ export function IconButton({ icon: Icon, label, className = '', ...props }:
   { icon: LucideIcon; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`icon-btn ${className}`} title={label} aria-label={label} {...props}><Icon /></button>;
 }
-// Two-step delete: the first press arms it ("Delete?"), the second deletes. It disarms after 4 s or when focus moves away.
-export function DeleteButton({ label, onConfirm, text, className = '' }: {
-  label: string; onConfirm: () => void; text?: string; className?: string;
+// Delete with a small confirmation dialog that says what goes and what stays. Works inside other dialogs too.
+export function DeleteButton({ label, onConfirm, text, title, detail, className = '' }: {
+  label: string; onConfirm: () => void; text?: string; title?: string; detail?: ReactNode; className?: string;
 }) {
-  const [armed, arm] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = window.setTimeout(() => arm(false), 4000);
-    return () => window.clearTimeout(timer);
-  }, [armed]);
-  return <button type="button" className={`${text ? 'btn ghost danger' : 'icon-btn'} delete-btn ${armed ? 'armed' : ''} ${className}`}
-    title={armed ? 'Click again to delete' : label} aria-label={armed ? `Confirm: ${label}` : label} onBlur={() => arm(false)}
-    onClick={event => {
-      event.stopPropagation();
-      if (!armed) return arm(true);
-      arm(false);
-      onConfirm();
-    }}>
-    <Trash2 />{armed ? <span>{text ? 'Click again to delete' : 'Delete?'}</span> : text}
-  </button>;
+  const [open, setOpen] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  return <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Trigger asChild><button type="button" className={`${text ? 'btn ghost danger' : 'icon-btn'} delete-btn ${className}`}
+      title={label} aria-label={label} onClick={event => event.stopPropagation()}><Trash2 />{text}</button></Dialog.Trigger>
+    <Dialog.Portal><Dialog.Overlay className="modal-layer" onClick={event => event.stopPropagation()}>
+      <Dialog.Content role="alertdialog" className="modal confirm-modal" onClick={event => event.stopPropagation()}
+        onOpenAutoFocus={event => { event.preventDefault(); cancel.current?.focus(); }}>
+        <span className="confirm-icon" aria-hidden><Trash2 /></span>
+        <Dialog.Title>{title ?? `${label}?`}</Dialog.Title>
+        <Dialog.Description className="muted">{detail ?? 'This can’t be undone.'}</Dialog.Description>
+        <div className="row confirm-actions">
+          <Dialog.Close asChild><button ref={cancel} type="button" className="btn">Cancel</button></Dialog.Close>
+          <button type="button" className="btn danger-solid" onClick={() => { setOpen(false); onConfirm(); }}>Delete</button>
+        </div>
+      </Dialog.Content>
+    </Dialog.Overlay></Dialog.Portal>
+  </Dialog.Root>;
 }
 export function Meter({ value, color }: { value: number; color?: string }) {
   return <div role="progressbar" aria-valuenow={Math.min(value, 100)} aria-label="Progress" className="meter">
@@ -65,12 +67,12 @@ export function Modal({ title, children, wide = false, className = '' }: {
     </Dialog.Overlay></Dialog.Portal>
   </Dialog.Root>;
 }
-export function FormFoot({ remove, removeLabel = 'Delete this item', disabled, save = 'Save', children }: {
-  remove?: () => void; removeLabel?: string; disabled?: boolean; save?: string; children?: ReactNode;
+export function FormFoot({ remove, removeLabel = 'Delete this item', removeDetail, disabled, save = 'Save', children }: {
+  remove?: () => void; removeLabel?: string; removeDetail?: ReactNode; disabled?: boolean; save?: string; children?: ReactNode;
 }) {
   const { show } = useStudy();
   return <footer className="form-foot">
-    {remove && <DeleteButton text="Delete" label={removeLabel} onConfirm={() => { remove(); show(); }} />}
+    {remove && <DeleteButton text="Delete" label={removeLabel} detail={removeDetail} onConfirm={() => { remove(); show(); }} />}
     {children}<span className="grow" /><button type="button" className="btn" onClick={() => show()}>Cancel</button>
     <button type="submit" className="btn primary" disabled={disabled}>{save}</button>
   </footer>;

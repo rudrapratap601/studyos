@@ -38,7 +38,7 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
         {!compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
     </button>
     {!compact && lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
-    {!compact && <DeleteButton label={`Delete ${t.title}`} onConfirm={() => {
+    {!compact && <DeleteButton label={`Delete ${t.title}`} title={`Delete “${t.title}”?`} detail="It will be removed from your planner." onConfirm={() => {
       change(d => { d.tasks = d.tasks.filter(x => x.id !== t.id); });
       notify('Task deleted');
     }} />}
@@ -175,7 +175,9 @@ export function Planner() {
         <span className="plan-dot" aria-hidden />
         <div className="grow min-w-0"><b className="cut block">{p.course.name}</b>
           <small className="muted">{p.blocks} block{p.blocks === 1 ? '' : 's'} · {duration(p.minutes * 60)} · {format(parseISO(p.from), 'MMM d')} – {format(parseISO(p.through), 'MMM d, yyyy')}</small></div>
-        <DeleteButton text="Delete plan" label={`Delete the study plan for ${p.course.name}`} onConfirm={() => {
+        <DeleteButton text="Delete plan" label={`Delete the study plan for ${p.course.name}`} title={`Delete the study plan for “${p.course.name}”?`}
+          detail={`${p.blocks} upcoming and overdue block${p.blocks === 1 ? '' : 's'} will be removed. Completed blocks stay in your history, and the course itself is kept.`}
+          onConfirm={() => {
           change(d => { removePlan(d, p.course.id); });
           notify(`Plan deleted · ${p.blocks} study block${p.blocks === 1 ? '' : 's'} removed`);
         }} />

@@ -990,18 +990,36 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .running-glyph .arc { stroke-dasharray: none; }
 }
 
-/* Two-step delete: red on hover, a red "Delete?" pill once armed */
+/* Delete: icon turns red on hover; confirming happens in a small dialog */
 .delete-btn:hover { color: var(--red); }
 .icon-btn.delete-btn .lucide { width: 16px; height: 16px; }
-.icon-btn.delete-btn.armed { width: auto; padding: 0 10px; gap: 6px; color: #fff; background: var(--red); font-size: 12.5px; font-weight: 600; animation: arm-in .2s var(--ease); }
-.btn.delete-btn.armed { color: #fff; background: var(--red); animation: arm-in .2s var(--ease); }
-/* The dark theme's red is a light coral; the armed pill uses a deeper red so white text stays readable. */
-:root[data-theme=dark] .delete-btn.armed { background: #d92d20; }
-@keyframes arm-in { from { transform: scale(.94); opacity: .7; } }
-/* In dense rows the delete button shows on hover or keyboard focus, and always on touch screens. */
+.confirm-modal { width: min(100%, 410px); display: flex; flex-direction: column; gap: 8px; }
+.confirm-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 6px; border-radius: 12px;
+  color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.confirm-icon .lucide { width: 20px; height: 20px; }
+.confirm-modal p { font-size: 13.5px; line-height: 1.55; }
+.confirm-actions { justify-content: flex-end; margin-top: 14px; }
+.btn.danger-solid { color: #fff; background: var(--red); border-color: transparent; }
+.btn.danger-solid:hover { color: #fff; background: color-mix(in srgb, var(--red) 86%, #000); }
+/* The dark theme's red is a light coral; a deeper red keeps white text readable. */
+:root[data-theme=dark] .btn.danger-solid { background: #d92d20; }
+@media (max-width: 760px) { .confirm-actions .btn { flex: 1; } }
+/* In dense rows the delete icon shows on hover or keyboard focus, and always on touch screens. */
 :is(.task-row, .problem-row) .delete-btn { opacity: 0; }
-:is(.task-row, .problem-row):is(:hover, :focus-within) .delete-btn, .delete-btn.armed { opacity: 1; }
+:is(.task-row, .problem-row):is(:hover, :focus-within) .delete-btn { opacity: 1; }
 @media (hover: none) { :is(.task-row, .problem-row) .delete-btn { opacity: 1; } }
 .note-actions { gap: 2px; }
 .plan-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); flex-shrink: 0; }
 .plan-row .btn { flex-shrink: 0; }
+
+/* Course order: learning-path steps */
+.step-tag { position: absolute; left: 11px; top: 10px; color: white; padding: 4px 9px; border-radius: 7px; background: rgb(17 17 19 / 58%);
+  backdrop-filter: blur(8px); font-size: 11.5px; font-weight: 650; letter-spacing: .01em; }
+.order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+.order-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); cursor: grab; transition: opacity .15s, border-color .15s; }
+.order-row:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--line)); }
+.order-row.dragging { opacity: .45; }
+.order-row > .lucide:first-child { width: 16px; color: var(--muted); }
+.order-step { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+  background: var(--tone); color: #fff; font-size: 12.5px; font-weight: 650; }

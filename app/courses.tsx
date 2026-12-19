@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import {
-  Archive, ArchiveRestore, ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Clock3, Folder, Folders,
+  Archive, ArchiveRestore, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Check, ChevronRight, Clock3, Folder, Folders,
   GripVertical, Link2, ListTree, Pencil, Play, Plus, RefreshCw, X,
 } from 'lucide-react';
 import {
-  colors, descendants, detach, duration, id, includes, keepDone, move, newLesson, parseYouTube, pathFor,
+  arrange, colors, descendants, detach, duration, id, includes, keepDone, move, newLesson, parseYouTube, pathFor, plans,
   progress, removeCourse, stamp, type Category, type Course, type Meta,
 } from '@/lib/study';
 import { ChapterFields } from './chapters';
@@ -20,8 +20,12 @@ export function Courses() {
   const [query, setQuery] = useState('');
   const category = data.categories.find(k => k.id === route[1]);
   const nested = category && descendants(data.categories, category.id);
-  const courses = data.courses.filter(c => c.archived === archived && (!nested || nested.has(c.category)) &&
-    includes(query, c.name, c.creator, ...c.lessons.map(l => l.title)));
+  const inScope = data.courses.filter(c => c.archived === archived && (!nested || nested.has(c.category)));
+  const courses = inScope.filter(c => includes(query, c.name, c.creator, ...c.lessons.map(l => l.title)));
+  // Inside a category the order is a learning path, so each course shows its step.
+  const steps = !!category && !archived && !query && courses.length > 1;
+  const upcoming = (key: string) => plans(data).find(p => p.course.id === key)?.blocks || 0;
+  const keeps = 'Notes, DSA problems and completed study blocks are kept.';
   const filter = (id: string) => go(id ? `courses/${id}` : 'courses');
   return <div className="page"><Header title="My courses" subtitle="Your playlists and custom collections."
     actions={<><button className="btn" onClick={() => show({ kind: 'category' })}><Folders />Categories</button>
@@ -30,16 +34,19 @@ export function Courses() {
       <button onClick={() => toggle(true)} className={archived ? 'selected' : ''}>Archived</button></div>
       <Filter value={query} set={setQuery} placeholder="Search lectures and courses" />
       <CategorySelect value={category?.id || ''} set={filter} empty="All categories" />
+      {!archived && inScope.length > 1 && <button className="btn" onClick={() => show({ kind: 'order', category: category?.id })}>
+        <ArrowUpDown />Reorder</button>}
     </div>
     <div className="row wrap mb-5">
       {category && <button className="btn small" onClick={() => filter(category.parent)}>← Back</button>}
       {data.categories.filter(c => c.parent === (category?.id || '')).map(c => <button className="folder-btn" key={c.id} style={tone(c.color)} onClick={() => filter(c.id)}>
         <Folder />{c.name}</button>)}
     </div>
-    <div className="course-grid">{courses.map(c => {
+    <div className="course-grid">{courses.map((c, step) => {
       const p = progress(c);
       return <article className="card library-course" key={c.id}>
         <button className="art-btn" onClick={() => go(`learn/${c.id}`)} aria-label={`Open ${c.name}`}><Cover course={c} />
+          {steps && <span className="step-tag">Step {step + 1}</span>}
           <span className="art-tag"><Clock3 />{p.remaining > 0 ? `${duration(p.remaining)} left` : p.percent === 100 ? 'Completed' : 'Self-paced'}</span></button>
         <div className="pad stack"><div><small className="muted cut block">{pathFor(data.categories, c.category) || 'Uncategorized'}</small>
           <h2 className="mt-1"><a href={`#learn/${c.id}`}>{c.name}</a></h2>{c.creator && <small className="muted">{c.creator}</small>}</div>
@@ -49,10 +56,12 @@ export function Courses() {
             <IconButton label={`Edit ${c.name}`} icon={Pencil} onClick={() => show({ kind: 'course', id: c.id })} />
             <IconButton label={archived ? 'Restore course' : 'Archive course'} icon={archived ? ArchiveRestore : Archive}
               onClick={() => change(s => { s.courses.find(x => x.id === c.id)!.archived = !archived; })} />
-            <DeleteButton label={`Delete ${c.name}`} onConfirm={() => {
-              change(s => { removeCourse(s, c.id); });
-              notify('Course deleted');
-            }} /></div>
+            <DeleteButton label={`Delete ${c.name}`} title={`Delete “${c.name}”?`}
+              detail={upcoming(c.id) ? `Its ${upcoming(c.id)} upcoming study block${upcoming(c.id) === 1 ? '' : 's'} will be removed too. ${keeps}` : keeps}
+              onConfirm={() => {
+                change(s => { removeCourse(s, c.id); });
+                notify('Course deleted');
+              }} /></div>
         </div></article>;
     })}</div>
     {!courses.length && <div className="card"><Empty icon={BookOpen} title={archived ? 'No archived courses' : 'No matching courses'}
@@ -88,15 +97,17 @@ export function Categories() {
     <div className="scroll-box mt-4">{data.categories.map(c => <div key={c.id} className="row line-row"><Folder style={{ color: c.color }} />
       <span className="grow">{pathFor(data.categories, c.id)}</span>
       <IconButton icon={Pencil} label={`Edit ${c.name}`} onClick={() => set(c)} />
-      <DeleteButton label={`Delete ${c.name} (its courses and links move to the parent category)`} onConfirm={() => {
-        change(d => {
-          d.categories = d.categories.filter(x => x.id !== c.id);
-          d.categories.forEach(k => { if (k.parent === c.id) k.parent = c.parent; });
-          [...d.courses, ...d.links].forEach(k => { if (k.category === c.id) k.category = c.parent; });
-        });
-        notify('Category deleted');
-        set(empty());
-      }} /></div>)}</div>
+      <DeleteButton label={`Delete ${c.name}`} title={`Delete “${c.name}”?`}
+        detail={`Its courses and links move to ${data.categories.find(k => k.id === c.parent)?.name ? `“${data.categories.find(k => k.id === c.parent)!.name}”` : 'the top level'}.`}
+        onConfirm={() => {
+          change(d => {
+            d.categories = d.categories.filter(x => x.id !== c.id);
+            d.categories.forEach(k => { if (k.parent === c.id) k.parent = c.parent; });
+            [...d.courses, ...d.links].forEach(k => { if (k.category === c.id) k.category = c.parent; });
+          });
+          notify('Category deleted');
+          set(empty());
+        }} /></div>)}</div>
   </Modal>;
 }
 
@@ -239,11 +250,49 @@ export function CourseEditor() {
         </div>{topicsFor === l.id && <div className="chapter-pane"><ChapterFields lesson={l} value={l.chapters}
           onChange={chapters => patch({ lessons: draft.lessons.map(x => x.id === l.id ? { ...x, chapters } : x) })} /></div>}</div>)}</div></div>}
       {failure && <p className="error" role="alert">{failure}</p>}
-      <FormFoot save={current ? 'Save course' : 'Create course'} disabled={!!busy} removeLabel="Delete this course" remove={current ? () => {
+      <FormFoot save={current ? 'Save course' : 'Create course'} disabled={!!busy} removeLabel="Delete this course"
+        removeDetail={current && `“${current.name}” will be deleted, along with its upcoming study blocks. Notes, DSA problems and completed study blocks are kept.`}
+        remove={current ? () => {
         change(d => { removeCourse(d, current.id); });
         notify('Course deleted');
         if (route[0] === 'learn') go('courses');
       } : undefined} />
+    </form>
+  </Modal>;
+}
+
+export function CourseOrder() {
+  const { data, popup, change, show, notify } = useStudy();
+  const category = data.categories.find(k => k.id === popup?.category);
+  const [ids, setIds] = useState(() => {
+    const nested = category && descendants(data.categories, category.id);
+    return data.courses.filter(c => !c.archived && (!nested || nested.has(c.category))).map(c => c.id);
+  });
+  const [drag, setDrag] = useState(-1);
+  const courses = ids.flatMap(key => data.courses.filter(c => c.id === key));
+  const reposition = (from: number, to: number) => {
+    const next = [...ids];
+    move(next, from, to);
+    setIds(next);
+  };
+  return <Modal title={category ? `Course order · ${category.name}` : 'Course order'}>
+    <form className="stack" onSubmit={e => {
+      e.preventDefault();
+      if (!change(d => { arrange(d, ids); })) return;
+      notify('Course order saved');
+      show();
+    }}>
+      <p className="muted">Drag the courses or use the arrows to set the order you’ll study them in. Your library{category ? ' numbers them as steps' : ' follows it'}, and Auto-plan lists them in this order.</p>
+      <ol className="order-list">{courses.map((c, i) => <li key={c.id} className={`order-row ${drag === i ? 'dragging' : ''}`} style={tone(c.color)} draggable
+        onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(-1)} onDragOver={e => e.preventDefault()}
+        onDrop={e => { e.preventDefault(); if (drag >= 0) reposition(drag, i); setDrag(-1); }}>
+        <GripVertical aria-hidden /><span className="order-step">{i + 1}</span>
+        <div className="grow min-w-0"><b className="cut block">{c.name}</b>
+          <small className="muted cut block">{pathFor(data.categories, c.category) || 'Uncategorized'} · {progress(c).percent}% done</small></div>
+        <IconButton label={`Move ${c.name} up`} icon={ArrowUp} disabled={!i} onClick={() => reposition(i, i - 1)} />
+        <IconButton label={`Move ${c.name} down`} icon={ArrowDown} disabled={i === courses.length - 1} onClick={() => reposition(i, i + 1)} />
+      </li>)}</ol>
+      <FormFoot save="Save order" />
     </form>
   </Modal>;
 }

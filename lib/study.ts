@@ -236,6 +236,13 @@ export function removeCourse(s: Data, courseId: string) {
   s.links.forEach(l => { if (l.course === courseId) l.course = ''; });
   s.courses = s.courses.filter(c => c.id !== courseId);
 }
+// Puts the given courses (e.g. one category) in a new order; other courses keep their places.
+export function arrange(s: Data, ids: string[]) {
+  const slots = s.courses.flatMap((c, i) => ids.includes(c.id) ? [i] : []);
+  const picked = ids.flatMap(key => s.courses.filter(c => c.id === key));
+  if (picked.length !== slots.length) return;
+  slots.forEach((slot, i) => { s.courses[slot] = picked[i]; });
+}
 export function move<T>(items: T[], from: number, to: number) {
   if (from < 0 || to < 0 || from >= items.length || to >= items.length || from === to) return;
   const [item] = items.splice(from, 1);

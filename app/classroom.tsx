@@ -181,7 +181,7 @@ function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
       else if (course) go(`learn/${course.id}/${note.lesson}/${note.at}`);
     }}>{lesson ? <><CirclePlay /><span className="cut">{stamp(note.at)} {jump ? '' : `· ${lesson.title}`}</span></> : 'Standalone note'}</button>
       <div className="row note-actions"><IconButton icon={Pencil} label="Edit note details" onClick={() => show({ kind: 'note', id: note.id })} />
-        <DeleteButton label={`Delete ${note.title}`} onConfirm={() => {
+        <DeleteButton label={`Delete ${note.title}`} title={`Delete “${note.title}”?`} onConfirm={() => {
           change(s => { s.notes = s.notes.filter(n => n.id !== note.id); });
           notify('Note deleted');
           if (!jump) go('notes');

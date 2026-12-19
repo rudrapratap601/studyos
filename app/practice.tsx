@@ -47,7 +47,7 @@ export function Problems() {
         <small className={p.review && p.review <= today ? 'danger' : 'muted'}>{p.review ? format(parseISO(p.review), 'MMM d, yyyy') : '—'}</small>
         <div className="row">{p.url && <a aria-label="Open problem" className="icon-btn" href={p.url} target="_blank" rel="noreferrer"><ExternalLink /></a>}
           <IconButton label={`Edit ${p.title}`} icon={Pencil} onClick={() => show({ kind: 'problem', id: p.id })} />
-          <DeleteButton label={`Delete ${p.title}`} onConfirm={() => {
+          <DeleteButton label={`Delete ${p.title}`} title={`Delete “${p.title}”?`} onConfirm={() => {
             change(d => { d.problems = d.problems.filter(x => x.id !== p.id); });
             notify('Problem deleted');
           }} /></div>
@@ -114,7 +114,7 @@ export function Resources() {
         <IconButton icon={Star} label="Toggle favorite" className={l.favorite ? 'gold' : ''}
           onClick={() => change(s => { s.links.find(x => x.id === l.id)!.favorite = !l.favorite; })} />
         <IconButton icon={Pencil} label={`Edit ${l.title}`} onClick={() => show({ kind: 'resource', id: l.id })} />
-        <DeleteButton label={`Delete ${l.title}`} onConfirm={() => {
+        <DeleteButton label={`Delete ${l.title}`} title={`Delete “${l.title}”?`} onConfirm={() => {
           change(s => { s.links = s.links.filter(x => x.id !== l.id); });
           notify('Resource deleted');
         }} /></div>
@@ -160,7 +160,8 @@ export function Quizzes() {
     <div className="course-grid">{data.quizzes.map(q => <div className="card pad stack" key={q.id}>
       <div className="row"><span className="badge-icon"><CircleHelp /></span><span className="grow muted">{q.questions.length} questions</span>
         <IconButton icon={Pencil} label="Edit quiz" onClick={() => show({ kind: 'quiz', id: q.id })} />
-        <DeleteButton label={`Delete ${q.title}`} onConfirm={() => {
+        <DeleteButton label={`Delete ${q.title}`} title={`Delete “${q.title}”?`}
+          detail={q.results.length ? `Its ${q.results.length} saved attempt${q.results.length === 1 ? '' : 's'} will be deleted too.` : undefined} onConfirm={() => {
           change(d => { d.quizzes = d.quizzes.filter(x => x.id !== q.id); });
           notify('Quiz deleted');
         }} /></div>

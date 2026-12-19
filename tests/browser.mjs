@@ -185,10 +185,26 @@ await step('API rejects cross-site and malformed requests', async () => {
   assert.equal((await post({ 'Content-Type': 'application/json', Origin: origin }, { action: 'quiz', text: 'short' })).status, 400, 'invalid AI input is rejected before any AI call');
 });
 
+await step('courses can be put in the order you will study them', async () => {
+  await go('courses');
+  const names = await page.locator('.library-course h2').allInnerTexts();
+  const last = names.at(-1);
+  await page.locator('.toolbar button:has-text("Reorder")').click();
+  for (let i = names.length - 1; i > 0; i--) await dialog.locator(`button[aria-label=${JSON.stringify(`Move ${last} up`)}]`).click();
+  await dialog.locator('button:has-text("Save order")').click();
+  await page.locator('.toast:has-text("Course order saved")').waitFor();
+  assert.deepEqual(await page.locator('.library-course h2').allInnerTexts(), [last, ...names.slice(0, -1)]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.library-course').first().waitFor();
+  assert.equal(await page.locator('.library-course h2').first().innerText(), last, 'order is saved');
+});
+
 await step('courses, plans, tasks, notes, problems, resources and quizzes can be deleted', async () => {
   const confirmDelete = async (scope, label) => {
     await scope.locator(`button[aria-label=${JSON.stringify(label)}]`).click();
-    await scope.locator(`button[aria-label=${JSON.stringify(`Confirm: ${label}`)}]`).click();
+    const confirm = page.locator('[role="alertdialog"]');
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirm.waitFor({ state: 'detached' });
   };
   await go('planner');
   await page.locator('.page-head button:has-text("Auto-plan")').click();
@@ -225,7 +241,7 @@ await step('courses, plans, tasks, notes, problems, resources and quizzes can be
   const problems = await page.locator('.problem-row').count();
   await page.locator('.problem-row:not(.muted) button.min-w-0').first().click();
   await dialog.locator('button[aria-label="Delete this problem"]').click();
-  await dialog.locator('button:has-text("Click again to delete")').click();
+  await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete', exact: true }).click();
   await dialog.waitFor({ state: 'detached' });
   assert.equal(await page.locator('.problem-row').count(), problems - 1);
 

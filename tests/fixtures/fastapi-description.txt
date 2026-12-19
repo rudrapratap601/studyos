@@ -1,0 +1,45 @@
+Learn FastAPI end to end.
+
+Timestamps:
+00:00:00 - Course Overview & Introduction
+00:02:40 - What is an API? (Client-Server Architecture)
+00:08:00 - What is FastAPI & Why Developers Love It
+00:11:30 - Virtual Environment Setup & Installation
+00:15:00 - Writing Your First FastAPI Endpoint (main.py & Uvicorn)
+00:17:45 - Exploring Interactive Swagger UI (/docs)
+00:24:00 - HTTP Methods Overview (GET, POST, PUT, DELETE)
+00:35:45 - Loading JSON Data via Helper Function
+00:43:00 - Understanding HTTP Status Codes
+00:50:50 - Path Parameters & Error Handling (HTTPException)
+01:13:00 - Customizing Path Parameters (Descriptions & Validation)
+01:19:20 - Introduction to Query Parameters
+01:25:15 - Filtering Data with Query Parameters
+01:43:50 - Sorting Data (Sort By & Order Logic)
+02:06:40 - Implementing Pagination (Offset, Limit & Calculation)
+02:29:30 - Pydantic Fundamentals & The Need for Data Validation
+02:37:00 - Creating Pydantic Base Models & Type Hints
+02:45:15 - Adding Field Constraints (gt, lt, min_length)
+02:54:00 - Email Validation with EmailStr
+03:00:00 - Custom Validation using @field_validator
+03:15:10 - Dynamic Grade Calculation using @computed_field
+03:21:20 - Converting Models to Dict using .model_dump()
+03:44:15 - Building CRUD: Request Body & POST Route (/create-student)
+04:21:15 - Building CRUD: PUT Route (/update-student with Partial Updates)
+04:40:45 - Building CRUD: DELETE Route (/delete-student)
+04:53:30 - Testing Frontends (Streamlit & HTML/CSS UI with CORS)
+05:12:30 - Connecting FastAPI to PostgreSQL via SQLAlchemy
+05:17:30 - Database URL, .env Setup & Creating the Engine
+05:44:40 - Defining SQLAlchemy Database Models (DeclarativeBase)
+05:55:00 - Managing Database Sessions with get_db & Dependency Injection
+06:01:00 - Full API Rewrite: Pydantic Input/Output Schemas
+06:27:15 - Database Endpoints: Fetching Single Student
+06:45:00 - Formatting Responses with response_model
+06:56:00 - Database Endpoints: Creating New Student
+07:06:30 - Database Endpoints: Updating Existing Student
+07:18:35 - Database Endpoints: Deleting a Student
+07:22:20 - Database Endpoints: Fetch All, Filters, Sorting & Pagination
+07:44:10 - Containerization with Docker & Docker Compose
+08:13:15 - Cloud Deployment on Render
+08:37:00 - Outro & Summary
+
+#fastapi #python

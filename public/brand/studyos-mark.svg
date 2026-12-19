@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="so-tile" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#2e2926"/><stop offset="1" stop-color="#161311"/></linearGradient>
+    <linearGradient id="so-ring" x1="22" y1="30" x2="42" y2="52" gradientUnits="userSpaceOnUse"><stop stop-color="#ec9a68"/><stop offset="1" stop-color="#b4532a"/></linearGradient>
+    <linearGradient id="so-sheen" x1="0" y1="0" x2="0" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".17"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#so-tile)"/>
+  <rect width="64" height="34" rx="18" fill="url(#so-sheen)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="17.25" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>
+  <path d="M32 31.8A9.6 9.6 0 1 1 23.86 36.31" stroke="url(#so-ring)" stroke-width="6.6" stroke-linecap="round"/>
+  <path d="M40.65 16.19A10.2 10.2 0 1 0 32 31.8" stroke="#faf8f5" stroke-width="6.6" stroke-linecap="round"/>
+</svg>

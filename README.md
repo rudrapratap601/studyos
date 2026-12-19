@@ -1,0 +1,134 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/studyos-logo-dark.svg">
+    <img src="public/brand/studyos-logo.svg" alt="StudyOS" height="56">
+  </picture>
+</p>
+
+# StudyOS
+
+A private learning workspace for AI/ML, DSA and software development. It turns YouTube playlists and individual videos into trackable courses, with a distraction-reduced classroom, timestamped Markdown notes, a study planner, a DSA problem tracker, a resource library, quizzes and analytics.
+
+Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (login + database), **YouTube Data API** (playlist import) and, optionally, **Cloudflare Workers AI Free** (quiz generation and plan suggestions). No paid fallback exists anywhere in the code.
+
+## Features
+
+| Area | What you get |
+| --- | --- |
+| Courses | Import playlists or single videos, combine videos from different channels, rename and drag-reorder lectures, archive, sync new playlist videos |
+| Categories | Unlimited nested categories (e.g. AI & ML → Machine learning → Deep learning) with colours |
+| Classroom | Lecture list · video · notes layout, collapsible panels, resume position, auto-complete on finish, optional autoplay of the next lecture, saved playback speed, bookmarks and revision flags, mobile tabs |
+| Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
+| Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |
+| Planner | Manual tasks with calendar (month/week, drag to move, topic ranges for split videos), plus an automatic planner that schedules topics or splits long lectures across days, packs around your existing tasks, spreads work evenly to a deadline and reserves revision days |
+| Practice | DSA tracker (platform, difficulty, status, topics, approach, code, complexity, review date, linked lecture), quizzes (manual or AI-generated) |
+| Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
+| Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
+| Pomodoro | Custom focus, short and long break lengths, presets, long break after N sessions, ±5 min, skip, auto-start, chime, optional desktop notification, floating mini timer, survives refresh; focus time counts toward goals |
+| Design | Warm Paper (light) and Matte Carbon (dark) themes with an animated circular theme switch, serif display type, signature terracotta accent (or your own), no theme flash on load |
+| Everywhere | Ctrl/⌘ + K quick access (lectures, topics, notes, problems…), JSON backup/restore |
+
+Intentionally left out from SyncStudy: payments and plans, public explore catalogue, exam syllabus trackers, course sharing.
+
+## Run locally (no accounts needed)
+
+Requires Node.js 22.13 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:3000. Without any keys StudyOS runs in **local mode**: data is stored in this browser (IndexedDB). It opens a demo workspace first; use **Demo · Start fresh** on the dashboard (or Settings) to switch to your own empty workspace. Both are kept separately.
+
+Local mode already supports single YouTube videos (title fetched from YouTube, duration detected on first play), manual lectures, planning, notes, DSA tracking, resources, manual quizzes, analytics and backups.
+
+## Free integrations
+
+Copy `.env.example` to `.env.local` and fill in only what you want to enable. Restart `npm run dev` after editing it. Never commit `.env.local`.
+
+### 1. YouTube Data API — playlist import
+
+1. Google Cloud Console → create a project → APIs & Services → Library → enable **YouTube Data API v3**.
+2. Credentials → Create credentials → **API key**. Edit the key → API restrictions → restrict it to **YouTube Data API v3**. Leave application restrictions empty (the key is only used by the server).
+3. Set `YOUTUBE_API_KEY`.
+
+The default quota is 10,000 units/day without billing. Importing 50 lectures costs about 2 units. With the key, StudyOS also reads each video's description and turns its timestamp list (e.g. `00:02:40 - What is an API?`) into topics automatically, for playlists and single videos. For videos imported earlier, use **Split into topics → Detect from YouTube**.
+
+Without a key, open a long video in the classroom, choose **Split into topics** (scissors icon), and paste the timestamps from the video's YouTube description, or split it evenly every N minutes.
+
+### 2. Supabase — private login and cloud sync (required for the deployed site)
+
+1. Create a free project at supabase.com.
+2. SQL Editor → run the whole of [`supabase.sql`](supabase.sql).
+3. Authentication → Sign In / Providers → turn **off** “Allow new users to sign up”.
+4. Authentication → Users → Add user → Create new user (your email + a strong password, auto-confirm).
+5. Run the two commented membership lines at the bottom of `supabase.sql` with your email. Only members can open a workspace, even if someone else manages to create an account.
+6. Copy the **Project URL** and the **publishable key** (`sb_publishable_…`) into `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Never use the secret/service-role key; the app refuses it.
+
+To give someone access later, repeat steps 4–5 with their email. Each member gets a completely separate workspace protected by row-level security.
+
+Free-tier notes: 500 MB database (StudyOS stores one compact JSON document per member); the project pauses after a week without activity (resume it from the dashboard; data is kept); there are no automatic backups, so use **Settings → Export backup** now and then.
+
+To move local data to the cloud: Settings → Export backup in local mode, then sign in to the cloud version → Settings → Import JSON.
+
+### 3. Cloudflare Workers AI — optional AI quizzes and plan suggestions
+
+1. Create a free Cloudflare account and stay on the **Workers Free** plan. On that plan, requests simply fail once the daily free allocation (10,000 neurons) is used. Do not add the Workers Paid plan if you want a hard ₹0 limit.
+2. Dashboard → AI → Workers AI → Use REST API → create a Workers AI API token, and copy your Account ID.
+3. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN`.
+
+The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; one quiz uses very roughly 400 neurons, so about 20 generations a day fit in the free allocation. Only the note text or prompt you choose is sent. AI output is a suggestion; check answers before saving. If the free quota is exhausted, AI buttons show a message and everything else keeps working.
+
+## Deploy free on Vercel
+
+1. Push this folder to a **private** GitHub repository.
+2. Vercel → Add New → Project → import the repository (framework: Next.js, no extra settings).
+3. Add the same environment variables as in `.env.local` (Supabase is required for the deployed site; YouTube and Cloudflare are optional).
+4. Deploy and open `https://<your-project>.vercel.app`. Redeploy after changing environment variables.
+
+For safety, a deployed site without Supabase configured disables the server import/AI endpoint, so nobody can use your API keys through it.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server on http://127.0.0.1:3000 |
+| `npm run build` / `npm start` | Production build and local production server |
+| `npm run check:env` | Tests the keys in `.env.local` (YouTube, Supabase, Cloudflare) without printing them |
+| `npm run typecheck` | TypeScript check |
+| `npm test` | Planner, link parsing, streak and data-schema tests |
+| `npm run test:browser` | End-to-end smoke test against a running local-mode server (`BASE_URL`, uses installed Edge or Chrome) |
+| `npm run test:live` | Pre-deploy check with your real keys: playlist and video import, AI quiz and plan, through the API and the UI (needs a local-mode production server; see the comment at the top of `tests/live.mjs`) |
+
+## Project structure
+
+```
+app/
+  page.tsx            entry; reads server config
+  workspace.tsx       data loading, validation, versioned saving, sync, login
+  shell.tsx           navigation, Ctrl+K, settings, focus timer, dialogs
+  dashboard.tsx       dashboard and analytics
+  courses.tsx         library, course editor, YouTube import, categories
+  classroom.tsx       player, timestamped notes, notes page, bookmarks
+  planner.tsx         calendar, tasks and automatic planner
+  chapters.tsx        topic editor and topic list for split videos
+  timer.tsx           Pomodoro timer, floating widget and settings
+  practice.tsx        DSA tracker, resources, quizzes
+  ui.tsx              shared UI pieces
+  globals.css         design system (light/dark, accent colour, responsive)
+  api/study/route.ts  server-only YouTube and AI calls (keys never reach the browser)
+lib/
+  study.ts            data schema, scheduling algorithm, helpers
+  sample.ts           demo workspace
+public/brand/         logo, mark and app icons (SVG + PNG)
+supabase.sql          tables and row-level security
+tests/                unit and browser tests
+```
+
+## Notes and limits
+
+- Videos play through YouTube's official embedded player, so YouTube still controls ads and end-screen suggestions inside the player. Some videos disallow embedding; the classroom then offers an “Open on YouTube” link.
+- Watch time is counted while a video plays inside StudyOS; focus time counts while the timer runs.
+- A topic is ticked off automatically when playback runs continuously past its end. Jumping ahead does not tick it; you can always tick topics by hand.
+- Saves are version-checked. If the same workspace was changed in another tab or device, StudyOS stops and lets you export your edits before reloading, instead of overwriting.

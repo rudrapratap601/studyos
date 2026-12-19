@@ -122,6 +122,7 @@ function SettingsPage() {
         {[[config.cloud, 'Supabase sync'], [config.youtube, 'YouTube playlist import'], [config.ai, 'Cloudflare Workers AI']].map(([on, text]) =>
           <div key={String(text)} className="row spread"><span>{text}</span><span className={`pill ${on ? 'positive' : ''}`}>{on ? 'Configured' : 'Off'}</span></div>)}
         <small className="muted">Single videos, manual quizzes and automatic scheduling work without API keys. See the project setup guide to connect services.</small>
+        <a className="text-link" href="/?home">About StudyOS: every feature and the free limits</a>
       </section>
     </div></div></div>;
 }

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'StudyOS',
     short_name: 'StudyOS',
     description: 'Your private learning workspace for courses, planning and practice.',
-    start_url: '/',
+    start_url: '/app',
     display: 'standalone',
     background_color: '#faf8f5',
     theme_color: '#1c1917',

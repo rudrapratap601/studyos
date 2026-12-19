@@ -107,7 +107,7 @@ function Login({ db }: { db: SupabaseClient }) {
     <label>Password<input type="password" autoComplete="current-password" name="password" required /></label>
     {message && <p className="error" role="alert">{message}</p>}
     <button className="btn primary" disabled={busy}>{busy ? 'Connecting…' : 'Sign in'} <ArrowRight /></button>
-    <small className="muted">Invite only · Ask the workspace owner for access.</small>
+    <small className="muted">Invite only · Ask the workspace owner for access. <a className="text-link" href="/">About StudyOS</a></small>
   </form></main>;
 }
 

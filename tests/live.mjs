@@ -161,7 +161,7 @@ const go = async route => {
   await page.evaluate(r => { location.hash = r; }, route);
   await page.waitForTimeout(350);
 };
-await page.goto(base, { waitUntil: 'networkidle' });
+await page.goto(`${base}/app`, { waitUntil: 'networkidle' });
 await page.locator('button.demo').click();
 await page.locator('text=Start your first course').waitFor();
 

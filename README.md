@@ -39,7 +39,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. Without any keys StudyOS runs in **local mode**: data is stored in this browser (IndexedDB). It opens a demo workspace first; use **Demo · Start fresh** on the dashboard (or Settings) to switch to your own empty workspace. Both are kept separately.
+Open http://127.0.0.1:3000 for the home page, or http://127.0.0.1:3000/app to go straight to the workspace. Without any keys StudyOS runs in **local mode**: data is stored in this browser (IndexedDB). It opens a demo workspace first; use **Demo · Start fresh** on the dashboard (or Settings) to switch to your own empty workspace. Both are kept separately.
 
 Local mode already supports single YouTube videos (title fetched from YouTube, duration detected on first play), manual lectures, planning, notes, DSA tracking, resources, manual quizzes, analytics and backups.
 

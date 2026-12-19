@@ -37,8 +37,32 @@ const go = async route => {
   await page.waitForTimeout(350);
 };
 
-await page.goto(base, { waitUntil: 'networkidle' });
+await page.goto(`${base}/app`, { waitUntil: 'networkidle' });
 await page.waitForSelector('.page h1');
+
+await step('home page presents StudyOS and sends visitors, members and old links to the app', async () => {
+  const site = await context.newPage();
+  await site.goto(base, { waitUntil: 'networkidle' });
+  assert.match(await site.locator('h1').innerText(), /YouTube playlists/);
+  for (const id of ['how', 'features', 'ai', 'limits', 'faq']) assert.equal(await site.locator(`#${id}`).count(), 1, `section ${id}`);
+  assert.equal(await site.locator('.lp-window img').count(), 6, 'six product clips');
+  assert.equal(await site.locator('.lp-grid .lp-card').count(), 9, 'nine feature groups');
+  assert.equal(await site.locator('.lp-limits .lp-card').count(), 4, 'four limits');
+  const clip = await site.request.get(`${base}/landing/dashboard.webp`);
+  assert.equal(clip.status(), 200);
+  await site.locator('.lp-nav a.btn').click();
+  await site.waitForURL(/\/app$/);
+  // A signed-in member skips the home page, unless they ask for it; old "#route" links keep working.
+  await site.evaluate(() => localStorage.setItem('sb-example-auth-token', '{}'));
+  await site.goto(base);
+  await site.waitForURL(/\/app$/);
+  await site.goto(`${base}/?home`);
+  await site.locator('.lp-hero h1').waitFor();
+  await site.evaluate(() => localStorage.removeItem('sb-example-auth-token'));
+  await site.goto(`${base}/#planner`);
+  await site.waitForURL(/\/app#planner$/);
+  await site.close();
+});
 
 await step('dashboard greets the demo learner', async () => {
   assert.match(await page.locator('.page h1').innerText(), /Alex/);
@@ -288,7 +312,7 @@ const latest = () => player.evaluate(() => {
   const p = window.__players.at(-1);
   return { count: window.__players.length, start: p.options.playerVars.start, autoplay: p.options.playerVars.autoplay, rate: p.rate };
 });
-await player.goto(`${base}/#learn/course-2/lesson-2-1`, { waitUntil: 'networkidle' });
+await player.goto(`${base}/app#learn/course-2/lesson-2-1`, { waitUntil: 'networkidle' });
 
 await step('player applies speed, saves position and resumes', async () => {
   await player.waitForFunction(() => window.__players?.length === 1);
@@ -306,13 +330,13 @@ await step('player applies speed, saves position and resumes', async () => {
   await player.waitForFunction(() => window.__players.length === 3);
   assert.equal((await latest()).start, 600);
   assert.equal((await latest()).autoplay, 0);
-  await player.goto(`${base}/#analytics`);
+  await player.goto(`${base}/app#analytics`);
   await player.reload({ waitUntil: 'networkidle' });
   assert.match(await player.locator('.chart').innerText(), /Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov/);
 });
 
 await step('finished lecture is completed and the next one autoplays', async () => {
-  await player.goto(`${base}/#learn/course-2/lesson-2-1`, { waitUntil: 'networkidle' });
+  await player.goto(`${base}/app#learn/course-2/lesson-2-1`, { waitUntil: 'networkidle' });
   await player.waitForFunction(() => window.__players?.length >= 1);
   await player.waitForTimeout(100);
   await player.evaluate(() => {
@@ -329,7 +353,7 @@ await step('finished lecture is completed and the next one autoplays', async () 
 }, player);
 
 await step('long video splits into topics that tick off while watching', async () => {
-  await player.goto(`${base}/#learn/course-2/lesson-2-3`, { waitUntil: 'networkidle' });
+  await player.goto(`${base}/app#learn/course-2/lesson-2-3`, { waitUntil: 'networkidle' });
   await player.waitForFunction(() => window.__players?.length >= 1);
   await player.locator('button[aria-label="Split into topics"]').click();
   await player.locator('.chapter-fields textarea').fill('Timestamps:\n0:00 - Intro\n5:00 - Components\n10:00 - State & effects');
@@ -375,7 +399,7 @@ const timer = await timerContext.newPage();
 timer.setDefaultTimeout(12000);
 timer.on('pageerror', e => errors.push(String(e)));
 await timer.clock.install();
-await timer.goto(`${base}/#dashboard`, { waitUntil: 'networkidle' });
+await timer.goto(`${base}/app#dashboard`, { waitUntil: 'networkidle' });
 const timerDialog = timer.locator('.timer-dialog');
 const minutes = async (name, value) => {
   const input = timerDialog.locator(`label:has-text("${name}") input`);

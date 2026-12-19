@@ -3,19 +3,19 @@
 import { useState } from 'react';
 import {
   Archive, ArchiveRestore, ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Clock3, Folder, Folders,
-  GripVertical, Link2, ListTree, Pencil, Play, Plus, RefreshCw, Trash, X,
+  GripVertical, Link2, ListTree, Pencil, Play, Plus, RefreshCw, X,
 } from 'lucide-react';
 import {
   colors, descendants, detach, duration, id, includes, keepDone, move, newLesson, parseYouTube, pathFor,
-  progress, stamp, type Category, type Course, type Meta,
+  progress, removeCourse, stamp, type Category, type Course, type Meta,
 } from '@/lib/study';
 import { ChapterFields } from './chapters';
 import { Cover } from './dashboard';
 import { Spinner, useStudy } from './workspace';
-import { CategorySelect, Empty, Filter, FormFoot, Header, IconButton, Meter, Modal, NewCourse, Palette, tone } from './ui';
+import { CategorySelect, DeleteButton, Empty, Filter, FormFoot, Header, IconButton, Meter, Modal, NewCourse, Palette, tone } from './ui';
 
 export function Courses() {
-  const { data, route, show, go, change } = useStudy();
+  const { data, route, show, go, change, notify } = useStudy();
   const [archived, toggle] = useState(false);
   const [query, setQuery] = useState('');
   const category = data.categories.find(k => k.id === route[1]);
@@ -48,7 +48,11 @@ export function Courses() {
           <div className="row"><button className="btn tinted grow" onClick={() => go(`learn/${c.id}`)}><Play />{p.percent === 100 ? 'Revisit' : 'Open course'}</button>
             <IconButton label={`Edit ${c.name}`} icon={Pencil} onClick={() => show({ kind: 'course', id: c.id })} />
             <IconButton label={archived ? 'Restore course' : 'Archive course'} icon={archived ? ArchiveRestore : Archive}
-              onClick={() => change(s => { s.courses.find(x => x.id === c.id)!.archived = !archived; })} /></div>
+              onClick={() => change(s => { s.courses.find(x => x.id === c.id)!.archived = !archived; })} />
+            <DeleteButton label={`Delete ${c.name}`} onConfirm={() => {
+              change(s => { removeCourse(s, c.id); });
+              notify('Course deleted');
+            }} /></div>
         </div></article>;
     })}</div>
     {!courses.length && <div className="card"><Empty icon={BookOpen} title={archived ? 'No archived courses' : 'No matching courses'}
@@ -84,13 +88,13 @@ export function Categories() {
     <div className="scroll-box mt-4">{data.categories.map(c => <div key={c.id} className="row line-row"><Folder style={{ color: c.color }} />
       <span className="grow">{pathFor(data.categories, c.id)}</span>
       <IconButton icon={Pencil} label={`Edit ${c.name}`} onClick={() => set(c)} />
-      <IconButton icon={Trash} label={`Remove ${c.name}`} onClick={() => {
-        if (!confirm('Remove this category? Its contents move to its parent.')) return;
+      <DeleteButton label={`Delete ${c.name} (its courses and links move to the parent category)`} onConfirm={() => {
         change(d => {
           d.categories = d.categories.filter(x => x.id !== c.id);
           d.categories.forEach(k => { if (k.parent === c.id) k.parent = c.parent; });
           [...d.courses, ...d.links].forEach(k => { if (k.category === c.id) k.category = c.parent; });
         });
+        notify('Category deleted');
         set(empty());
       }} /></div>)}</div>
   </Modal>;
@@ -235,12 +239,9 @@ export function CourseEditor() {
         </div>{topicsFor === l.id && <div className="chapter-pane"><ChapterFields lesson={l} value={l.chapters}
           onChange={chapters => patch({ lessons: draft.lessons.map(x => x.id === l.id ? { ...x, chapters } : x) })} /></div>}</div>)}</div></div>}
       {failure && <p className="error" role="alert">{failure}</p>}
-      <FormFoot save={current ? 'Save course' : 'Create course'} disabled={!!busy} remove={current ? () => {
-        change(d => {
-          detach(d, new Set(current.lessons.map(l => l.id)));
-          d.links.forEach(l => { if (l.course === current.id) l.course = ''; });
-          d.courses = d.courses.filter(c => c.id !== current.id);
-        });
+      <FormFoot save={current ? 'Save course' : 'Create course'} disabled={!!busy} removeLabel="Delete this course" remove={current ? () => {
+        change(d => { removeCourse(d, current.id); });
+        notify('Course deleted');
         if (route[0] === 'learn') go('courses');
       } : undefined} />
     </form>

@@ -17,7 +17,7 @@ import {
 } from '@/lib/study';
 import { useStudy } from './workspace';
 import { TopicList } from './chapters';
-import { Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
+import { DeleteButton, Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
 
@@ -157,7 +157,7 @@ function Viewer({ courseId, lesson, player, start, onEnd, play }: {
 }
 
 function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
-  const { change, go, show, data } = useStudy();
+  const { change, go, show, data, notify } = useStudy();
   const [raw, setRaw] = useState(false);
   const amend = (values: Partial<Note>) => change(s => {
     const found = s.notes.find(n => n.id === note.id);
@@ -180,7 +180,12 @@ function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
       if (jump) jump(note.at);
       else if (course) go(`learn/${course.id}/${note.lesson}/${note.at}`);
     }}>{lesson ? <><CirclePlay /><span className="cut">{stamp(note.at)} {jump ? '' : `· ${lesson.title}`}</span></> : 'Standalone note'}</button>
-      <IconButton icon={Pencil} label="Edit note details" onClick={() => show({ kind: 'note', id: note.id })} /></div>
+      <div className="row note-actions"><IconButton icon={Pencil} label="Edit note details" onClick={() => show({ kind: 'note', id: note.id })} />
+        <DeleteButton label={`Delete ${note.title}`} onConfirm={() => {
+          change(s => { s.notes = s.notes.filter(n => n.id !== note.id); });
+          notify('Note deleted');
+          if (!jump) go('notes');
+        }} /></div></div>
     <input className="note-title" aria-label="Note title" maxLength={190} value={note.title} onChange={e => amend({ title: e.target.value.trimStart() || 'Untitled' })} />
     <div className="editor-tools">
       {editor && !raw && [
@@ -199,7 +204,7 @@ function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
   </div>;
 }
 export function NoteDialog() {
-  const { popup, data, change, go, route, show } = useStudy();
+  const { popup, data, change, go, route, show, notify } = useStudy();
   const initial = data.notes.find(n => n.id === popup?.id);
   const [item, set] = useState<Note>(() => initial ?? { id: id(), title: '', text: '', at: popup?.at ?? 0, lesson: popup?.lesson || '', updated: Date.now() });
   return <Modal title={initial ? 'Note details' : 'New note'}><form className="stack" onSubmit={e => {
@@ -216,7 +221,10 @@ export function NoteDialog() {
     <label>Title<input autoFocus required maxLength={190} value={item.title} onChange={e => set({ ...item, title: e.target.value })} /></label>
     <LessonSelect value={item.lesson} set={lesson => set({ ...item, lesson })} />
     {item.lesson && <label>Timestamp in seconds · {stamp(item.at)}<input type="number" required min={0} max={864000} value={item.at} onChange={e => set({ ...item, at: +e.target.value })} /></label>}
-    <FormFoot remove={initial ? () => change(s => { s.notes = s.notes.filter(n => n.id !== item.id); }) : undefined} />
+    <FormFoot removeLabel="Delete this note" remove={initial ? () => {
+      change(s => { s.notes = s.notes.filter(n => n.id !== item.id); });
+      notify('Note deleted');
+    } : undefined} />
   </form></Modal>;
 }
 export function Notes() {

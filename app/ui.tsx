@@ -1,8 +1,8 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Search, Plus, BookOpen, Check, type LucideIcon } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { X, Search, Plus, BookOpen, Check, Trash2, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { pathFor } from '@/lib/study';
 import { useStudy } from './workspace';
 
@@ -10,6 +10,27 @@ export const tone = (color: string) => ({ '--tone': color } as CSSProperties);
 export function IconButton({ icon: Icon, label, className = '', ...props }:
   { icon: LucideIcon; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`icon-btn ${className}`} title={label} aria-label={label} {...props}><Icon /></button>;
+}
+// Two-step delete: the first press arms it ("Delete?"), the second deletes. It disarms after 4 s or when focus moves away.
+export function DeleteButton({ label, onConfirm, text, className = '' }: {
+  label: string; onConfirm: () => void; text?: string; className?: string;
+}) {
+  const [armed, arm] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => arm(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  return <button type="button" className={`${text ? 'btn ghost danger' : 'icon-btn'} delete-btn ${armed ? 'armed' : ''} ${className}`}
+    title={armed ? 'Click again to delete' : label} aria-label={armed ? `Confirm: ${label}` : label} onBlur={() => arm(false)}
+    onClick={event => {
+      event.stopPropagation();
+      if (!armed) return arm(true);
+      arm(false);
+      onConfirm();
+    }}>
+    <Trash2 />{armed ? <span>{text ? 'Click again to delete' : 'Delete?'}</span> : text}
+  </button>;
 }
 export function Meter({ value, color }: { value: number; color?: string }) {
   return <div role="progressbar" aria-valuenow={Math.min(value, 100)} aria-label="Progress" className="meter">
@@ -44,14 +65,12 @@ export function Modal({ title, children, wide = false, className = '' }: {
     </Dialog.Overlay></Dialog.Portal>
   </Dialog.Root>;
 }
-export function FormFoot({ remove, disabled, save = 'Save', children }: {
-  remove?: () => void; disabled?: boolean; save?: string; children?: ReactNode;
+export function FormFoot({ remove, removeLabel = 'Delete this item', disabled, save = 'Save', children }: {
+  remove?: () => void; removeLabel?: string; disabled?: boolean; save?: string; children?: ReactNode;
 }) {
   const { show } = useStudy();
   return <footer className="form-foot">
-    {remove && <button type="button" className="btn ghost danger" onClick={() => {
-      if (confirm('Delete this item? This cannot be undone.')) { remove(); show(); }
-    }}>Delete</button>}
+    {remove && <DeleteButton text="Delete" label={removeLabel} onConfirm={() => { remove(); show(); }} />}
     {children}<span className="grow" /><button type="button" className="btn" onClick={() => show()}>Cancel</button>
     <button type="submit" className="btn primary" disabled={disabled}>{save}</button>
   </footer>;

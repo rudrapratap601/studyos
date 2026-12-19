@@ -8,17 +8,17 @@ import {
 } from 'lucide-react';
 import {
   asTime, chapterAt, chapterEnd, dayKey, duration, id, locate, monday, planSuggestion, prettyTime, progress,
-  schedule, shift, stamp, taskTypes, toMinutes, type Lesson, type Plan, type Task,
+  plans, removePlan, schedule, shift, stamp, taskTypes, toMinutes, type Lesson, type Plan, type Task,
 } from '@/lib/study';
 import { useStudy } from './workspace';
-import { Empty, FormFoot, Header, IconButton, LessonSelect, Modal, tone } from './ui';
+import { DeleteButton, Empty, FormFoot, Header, IconButton, LessonSelect, Modal, tone } from './ui';
 
 export const kinds = {
   Lesson: { icon: CirclePlay, color: 'var(--accent)' }, Practice: { icon: CodeXml, color: 'var(--good)' },
   Revision: { icon: RotateCcw, color: 'var(--gold)' }, Study: { icon: ListTodo, color: '#6b85a8' },
 };
 export function TaskRow({ task: t, compact = false }: { task: Task; compact?: boolean }) {
-  const { data, change, go, show } = useStudy();
+  const { data, change, go, show, notify } = useStudy();
   const { course, lesson } = locate(data, t.lesson);
   const { icon: Icon, color } = kinds[t.type];
   const edit = () => show({ kind: 'task', id: t.id });
@@ -38,6 +38,10 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
         {!compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
     </button>
     {!compact && lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
+    {!compact && <DeleteButton label={`Delete ${t.title}`} onConfirm={() => {
+      change(d => { d.tasks = d.tasks.filter(x => x.id !== t.id); });
+      notify('Task deleted');
+    }} />}
     <button title="Edit task" aria-label={`Edit ${t.title}`} className="task-icon" onClick={edit}><Icon /></button>
   </div>;
 }
@@ -50,7 +54,7 @@ function topicRange(lesson: Lesson, a: number, b: number) {
     title: `${lesson.chapters[a].title}${more ? ` + ${more} more topic${more > 1 ? 's' : ''}` : ''}`.slice(0, 300) };
 }
 export function TaskEditor() {
-  const { data, change, show, popup, today } = useStudy();
+  const { data, change, show, popup, today, notify } = useStudy();
   const initial = data.tasks.find(t => t.id === popup?.id);
   const { lesson } = locate(data, popup?.lesson || '');
   const [t, set] = useState<Task>(() => {
@@ -109,7 +113,10 @@ export function TaskEditor() {
     </div>}
     {t.end > 0 && <small className="muted">Lecture segment · {stamp(t.start)} – {stamp(t.end)}</small>}
     <label className="check"><input type="checkbox" checked={t.done} onChange={e => patch({ done: e.target.checked })} />Completed</label>
-    <FormFoot save={initial ? 'Save changes' : 'Add task'} remove={initial ? () => change(s => { s.tasks = s.tasks.filter(x => x.id !== t.id); }) : undefined} />
+    <FormFoot save={initial ? 'Save changes' : 'Add task'} removeLabel="Delete this task" remove={initial ? () => {
+      change(s => { s.tasks = s.tasks.filter(x => x.id !== t.id); });
+      notify('Task deleted');
+    } : undefined} />
   </form></Modal>;
 }
 
@@ -122,6 +129,7 @@ export function Planner() {
   const dates = Array.from({ length: week ? 7 : 42 }, (_, i) => shift(begin, i));
   const rows = data.tasks.filter(t => t.date === day).sort((a, b) => (a.time || 'Z').localeCompare(b.time || 'Z'));
   const overdue = data.tasks.filter(t => !t.done && t.date < today);
+  const active = plans(data);
   const shiftView = (direction: number) => selectDay(week ? shift(day, direction * 7) : dayKey(addMonths(selected, direction)));
   return <div className="page"><Header title="Study planner" subtitle="Arrange your own study blocks or build a schedule from your courses."
     actions={<><button className="btn" onClick={() => show({ kind: 'plan' })}><WandSparkles />Auto-plan</button>
@@ -161,6 +169,17 @@ export function Planner() {
       <button className="btn dashed w-full" onClick={() => show({ kind: 'task', date: day })}><Plus />Add task</button>
       {!!overdue.length && <details className="mt-6"><summary>Overdue · {overdue.length}</summary>{overdue.map(t => <TaskRow key={t.id} task={t} />)}</details>}
     </section></div>
+    {!!active.length && <section className="card pad mt-5 plans-card"><h2>Study plans</h2>
+      <small className="muted">Blocks created by Auto-plan, grouped by course. Deleting a plan removes its upcoming and overdue blocks; completed ones stay in your history.</small>
+      <div className="mt-3">{active.map(p => <div key={p.course.id} className="row line-row plan-row" style={tone(p.course.color)}>
+        <span className="plan-dot" aria-hidden />
+        <div className="grow min-w-0"><b className="cut block">{p.course.name}</b>
+          <small className="muted">{p.blocks} block{p.blocks === 1 ? '' : 's'} · {duration(p.minutes * 60)} · {format(parseISO(p.from), 'MMM d')} – {format(parseISO(p.through), 'MMM d, yyyy')}</small></div>
+        <DeleteButton text="Delete plan" label={`Delete the study plan for ${p.course.name}`} onConfirm={() => {
+          change(d => { removePlan(d, p.course.id); });
+          notify(`Plan deleted · ${p.blocks} study block${p.blocks === 1 ? '' : 's'} removed`);
+        }} />
+      </div>)}</div></section>}
   </div>;
 }
 

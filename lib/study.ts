@@ -204,6 +204,38 @@ export function detach(s: Data, lessonIds: Set<string>) {
     if (lessonIds.has(item.lesson)) item.lesson = '';
   }
 }
+// A course's study plan: its auto-planned blocks that are still to do. Completed blocks stay as history.
+function inPlan(t: Task, course: Course, lessons: Set<string>) {
+  if (!t.generated || t.done) return false;
+  if (t.lesson) return lessons.has(t.lesson);
+  return t.type === 'Revision' && t.title.startsWith('Revise ') && t.title.slice(7).split(', ').includes(course.name);
+}
+export function plans(s: Data) {
+  return s.courses.flatMap(course => {
+    const lessons = new Set(course.lessons.map(l => l.id));
+    const blocks = s.tasks.filter(t => inPlan(t, course, lessons));
+    if (!blocks.length) return [];
+    const dates = blocks.map(t => t.date).sort();
+    return [{ course, blocks: blocks.length, minutes: blocks.reduce((n, t) => n + t.minutes, 0), from: dates[0], through: dates[dates.length - 1] }];
+  });
+}
+export function removePlan(s: Data, courseId: string) {
+  const course = s.courses.find(c => c.id === courseId);
+  if (!course) return 0;
+  const lessons = new Set(course.lessons.map(l => l.id));
+  const before = s.tasks.length;
+  s.tasks = s.tasks.filter(t => !inPlan(t, course, lessons));
+  return before - s.tasks.length;
+}
+// Deleting a course also removes its unfinished plan. Notes, problems and completed blocks are kept, unlinked.
+export function removeCourse(s: Data, courseId: string) {
+  const course = s.courses.find(c => c.id === courseId);
+  if (!course) return;
+  removePlan(s, courseId);
+  detach(s, new Set(course.lessons.map(l => l.id)));
+  s.links.forEach(l => { if (l.course === courseId) l.course = ''; });
+  s.courses = s.courses.filter(c => c.id !== courseId);
+}
 export function move<T>(items: T[], from: number, to: number) {
   if (from < 0 || to < 0 || from >= items.length || to >= items.length || from === to) return;
   const [item] = items.splice(from, 1);

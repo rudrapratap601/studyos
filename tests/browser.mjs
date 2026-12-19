@@ -185,6 +185,59 @@ await step('API rejects cross-site and malformed requests', async () => {
   assert.equal((await post({ 'Content-Type': 'application/json', Origin: origin }, { action: 'quiz', text: 'short' })).status, 400, 'invalid AI input is rejected before any AI call');
 });
 
+await step('courses, plans, tasks, notes, problems, resources and quizzes can be deleted', async () => {
+  const confirmDelete = async (scope, label) => {
+    await scope.locator(`button[aria-label=${JSON.stringify(label)}]`).click();
+    await scope.locator(`button[aria-label=${JSON.stringify(`Confirm: ${label}`)}]`).click();
+  };
+  await go('planner');
+  await page.locator('.page-head button:has-text("Auto-plan")').click();
+  await dialog.locator('button:has-text("Apply plan")').click();
+  await page.locator('.toast:has-text("study blocks added")').waitFor();
+  const planRow = page.locator('.plan-row').first();
+  const planCourse = await planRow.locator('b').innerText();
+  await confirmDelete(planRow, `Delete the study plan for ${planCourse}`);
+  await page.locator('.toast:has-text("Plan deleted")').waitFor();
+  assert.equal(await page.locator('.plan-row', { hasText: planCourse }).count(), 0, 'plan removed');
+
+  await page.locator('.page-head button:has-text("Add task")').click();
+  await dialog.locator('label:has-text("Task name") input').fill('Throwaway task');
+  await dialog.locator('button[type="submit"]').click();
+  const row = page.locator('.task-row', { hasText: 'Throwaway task' });
+  await row.hover();
+  await confirmDelete(row, 'Delete Throwaway task');
+  await row.waitFor({ state: 'detached' });
+
+  await go('courses');
+  const courses = await page.locator('.library-course').count();
+  const card = page.locator('.library-course').first();
+  await confirmDelete(card, `Delete ${await card.locator('h2').innerText()}`);
+  await page.locator('.toast:has-text("Course deleted")').waitFor();
+  assert.equal(await page.locator('.library-course').count(), courses - 1);
+
+  await go('notes');
+  const notes = await page.locator('.note-item').count();
+  await confirmDelete(page.locator('.note-editor'), `Delete ${await page.locator('.note-title').inputValue()}`);
+  await page.locator('.toast:has-text("Note deleted")').waitFor();
+  assert.equal(await page.locator('.note-item').count(), notes - 1);
+
+  await go('dsa');
+  const problems = await page.locator('.problem-row').count();
+  await page.locator('.problem-row:not(.muted) button.min-w-0').first().click();
+  await dialog.locator('button[aria-label="Delete this problem"]').click();
+  await dialog.locator('button:has-text("Click again to delete")').click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.problem-row').count(), problems - 1);
+
+  for (const route of ['resources', 'quizzes']) {
+    await go(route);
+    const cards = await page.locator('.course-grid > .card').count();
+    const first = page.locator('.course-grid > .card').first();
+    await confirmDelete(first, `Delete ${await first.locator('h2').innerText()}`);
+    assert.equal(await page.locator('.course-grid > .card').count(), cards - 1, `${route} item deleted`);
+  }
+});
+
 // A stand-in for the YouTube IFrame API makes player integration deterministic and offline.
 const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 await playerContext.addInitScript(() => {

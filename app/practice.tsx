@@ -4,16 +4,16 @@ import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import {
   ArrowRight, ArrowUpRight, BookOpenCheck, Check, ChevronRight, CircleHelp, CodeXml, ExternalLink,
-  FolderOpen, Link2, Pencil, Plus, Sparkles, Star, Trash, X,
+  FolderOpen, Link2, Pencil, Plus, Sparkles, Star, X,
 } from 'lucide-react';
 import {
   difficulties, id, includes, locate, statuses, type Link, type Problem, type Question, type Quiz,
 } from '@/lib/study';
 import { useStudy } from './workspace';
-import { CategorySelect, Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
+import { CategorySelect, DeleteButton, Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
 
 export function Problems() {
-  const { data, show, today } = useStudy();
+  const { data, show, today, change, notify } = useStudy();
   const [query, search] = useState('');
   const [status, pickStatus] = useState('');
   const [difficulty, pickDifficulty] = useState('');
@@ -46,14 +46,18 @@ export function Problems() {
         <span className={p.status === 'Solved' ? 'success' : ''}>{p.status}</span>
         <small className={p.review && p.review <= today ? 'danger' : 'muted'}>{p.review ? format(parseISO(p.review), 'MMM d, yyyy') : '—'}</small>
         <div className="row">{p.url && <a aria-label="Open problem" className="icon-btn" href={p.url} target="_blank" rel="noreferrer"><ExternalLink /></a>}
-          <IconButton label={`Edit ${p.title}`} icon={Pencil} onClick={() => show({ kind: 'problem', id: p.id })} /></div>
+          <IconButton label={`Edit ${p.title}`} icon={Pencil} onClick={() => show({ kind: 'problem', id: p.id })} />
+          <DeleteButton label={`Delete ${p.title}`} onConfirm={() => {
+            change(d => { d.problems = d.problems.filter(x => x.id !== p.id); });
+            notify('Problem deleted');
+          }} /></div>
       </div>)}
       {!rows.length && <Empty title="No problems to show" icon={CodeXml} text="Try different filters or add your next challenge." />}
     </div>
   </div>;
 }
 export function ProblemForm() {
-  const { data, change, popup, show, go, today } = useStudy();
+  const { data, change, popup, show, go, today, notify } = useStudy();
   const initial = data.problems.find(p => p.id === popup?.id);
   const [p, edit] = useState<Problem>(() => initial || {
     id: id(), title: '', url: '', topics: '', platform: 'LeetCode', difficulty: 'Easy', status: 'Unattempted',
@@ -86,12 +90,15 @@ export function ProblemForm() {
     <label>Solution code<textarea className="mono code-input" spellCheck={false} rows={6} maxLength={250000} value={p.solution} onChange={e => patch({ solution: e.target.value })} placeholder="Paste or type your solution…" /></label>
     <div className="pair"><label>Time complexity<input maxLength={100} value={p.time} placeholder="O(n)" onChange={e => patch({ time: e.target.value })} /></label>
       <label>Space complexity<input maxLength={100} value={p.space} placeholder="O(1)" onChange={e => patch({ space: e.target.value })} /></label></div>
-    <FormFoot save="Save problem" remove={initial ? () => change(d => { d.problems = d.problems.filter(item => item.id !== p.id); }) : undefined} />
+    <FormFoot save="Save problem" removeLabel="Delete this problem" remove={initial ? () => {
+      change(d => { d.problems = d.problems.filter(item => item.id !== p.id); });
+      notify('Problem deleted');
+    } : undefined} />
   </form></Modal>;
 }
 
 export function Resources() {
-  const { data, change, show } = useStudy();
+  const { data, change, show, notify } = useStudy();
   const [q, setQ] = useState('');
   const [category, choose] = useState('');
   const [favorites, toggle] = useState(false);
@@ -106,7 +113,11 @@ export function Resources() {
       <div className="row"><span className="badge-icon"><Link2 /></span><small className="cut muted grow">{new URL(l.url).hostname}</small>
         <IconButton icon={Star} label="Toggle favorite" className={l.favorite ? 'gold' : ''}
           onClick={() => change(s => { s.links.find(x => x.id === l.id)!.favorite = !l.favorite; })} />
-        <IconButton icon={Pencil} label={`Edit ${l.title}`} onClick={() => show({ kind: 'resource', id: l.id })} /></div>
+        <IconButton icon={Pencil} label={`Edit ${l.title}`} onClick={() => show({ kind: 'resource', id: l.id })} />
+        <DeleteButton label={`Delete ${l.title}`} onConfirm={() => {
+          change(s => { s.links = s.links.filter(x => x.id !== l.id); });
+          notify('Resource deleted');
+        }} /></div>
       <a className="grow row spread resource-title" href={l.url} target="_blank" rel="noreferrer"><h2>{l.title}</h2><ArrowUpRight /></a>
       {l.course && <a className="text-link" href={`#learn/${l.course}`}>{data.courses.find(c => c.id === l.course)?.name}</a>}
       <div className="row wrap">{l.tags.split(',').filter(t => t.trim()).map((v, i) => <button key={i} className="pill" onClick={() => setQ(v.trim())}>{v.trim()}</button>)}</div>
@@ -115,7 +126,7 @@ export function Resources() {
   </div>;
 }
 export function ResourceForm() {
-  const { popup, data, change, show } = useStudy();
+  const { popup, data, change, show, notify } = useStudy();
   const initial = data.links.find(l => l.id === popup?.id);
   const [item, edit] = useState<Link>(() => initial ?? { id: id(), title: '', url: '', tags: '', category: data.courses.find(c => c.id === popup?.course)?.category || '', course: popup?.course || '', favorite: false });
   const patch = (values: Partial<Link>) => edit({ ...item, ...values });
@@ -135,18 +146,24 @@ export function ResourceForm() {
       <option value="">None</option>{data.courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label>Category<CategorySelect value={item.category} set={category => patch({ category })} /></label>
     <label className="check"><input type="checkbox" checked={item.favorite} onChange={e => patch({ favorite: e.target.checked })} />Favorite</label>
-    <FormFoot save="Save link" remove={initial ? () => change(d => { d.links = d.links.filter(l => l.id !== item.id); }) : undefined} />
+    <FormFoot save="Save link" removeLabel="Delete this resource" remove={initial ? () => {
+      change(d => { d.links = d.links.filter(l => l.id !== item.id); });
+      notify('Resource deleted');
+    } : undefined} />
   </form></Modal>;
 }
 
 export function Quizzes() {
-  const { data, change, show, config } = useStudy();
+  const { data, change, show, config, notify } = useStudy();
   return <div className="page"><Header title="Quizzes" subtitle={config.ai ? 'Generate a quiz from selected notes or write your own.' : 'Create and practise your own multiple-choice questions.'}
     actions={<button className="btn primary" onClick={() => show({ kind: 'quiz' })}><Plus />Create quiz</button>} />
     <div className="course-grid">{data.quizzes.map(q => <div className="card pad stack" key={q.id}>
       <div className="row"><span className="badge-icon"><CircleHelp /></span><span className="grow muted">{q.questions.length} questions</span>
         <IconButton icon={Pencil} label="Edit quiz" onClick={() => show({ kind: 'quiz', id: q.id })} />
-        <IconButton icon={Trash} label="Delete quiz" onClick={() => { if (confirm('Delete this quiz and its results?')) change(d => { d.quizzes = d.quizzes.filter(x => x.id !== q.id); }); }} /></div>
+        <DeleteButton label={`Delete ${q.title}`} onConfirm={() => {
+          change(d => { d.quizzes = d.quizzes.filter(x => x.id !== q.id); });
+          notify('Quiz deleted');
+        }} /></div>
       <h2>{q.title}</h2><small className="muted">{q.results.length ? `${q.results.length} attempts · Best ${Math.max(...q.results.map(x => x.correct))} / ${q.questions.length}` : 'Not attempted yet'}</small>
       <button className="btn tinted" onClick={() => show({ kind: 'attempt', id: q.id })}>Start quiz <ArrowRight /></button></div>)}</div>
     {!data.quizzes.length && <div className="card"><Empty title="No quizzes yet" text="Build a quick concept check to test yourself." icon={BookOpenCheck} /></div>}

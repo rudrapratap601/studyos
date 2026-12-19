@@ -3,7 +3,7 @@ import test from 'node:test';
 import { sample } from '../lib/sample';
 import {
   activeDays, blank, breakdown, chapterAt, complete, completeChapter, descendants, keepDone, longestStreak, move, newLesson,
-  parseChapters, parseYouTube, pathFor, progress, schedule, schema, shift, splitEvenly, stamp, streak, toMinutes,
+  parseChapters, parseYouTube, pathFor, plans, progress, removeCourse, removePlan, schedule, schema, shift, splitEvenly, stamp, streak, toMinutes,
   type Data, type Plan, type Task,
 } from '../lib/study';
 
@@ -258,4 +258,35 @@ test('finds the longest streak of active days', () => {
   data.log['2026-01-10'] = { watch: 0, focus: 0, study: 120, courses: {} };
   data.log['2026-01-11'] = { watch: 0, focus: 0, study: 30, courses: {} };
   assert.deepEqual([...activeDays(data)].sort(), ['2026-01-09', '2026-01-10'], 'under a minute does not count');
+});
+
+test('a study plan is listed per course and deleted without touching manual or completed work', () => {
+  const data = workspace([1800, 1800, 1800]);
+  data.tasks.push(...schedule(data, plan({ revision: 1, through: '2026-01-08' })).tasks, task({ id: 'manual' }));
+  assert.ok(data.tasks.some(t => t.generated && t.type === 'Revision'), 'a revision block was planned');
+  data.tasks.find(t => t.generated && t.lesson)!.done = true;
+  const pending = data.tasks.filter(t => t.generated && !t.done).length;
+  const [only] = plans(data);
+  assert.equal(only.course.id, 'course');
+  assert.equal(only.blocks, pending, 'pending lecture and revision blocks are part of the plan');
+  assert.equal(removePlan(data, 'course'), pending);
+  assert.deepEqual(plans(data), []);
+  assert.ok(data.tasks.some(t => t.id === 'manual'), 'manual task kept');
+  assert.equal(data.tasks.filter(t => t.generated).length, 1, 'completed block kept as history');
+});
+
+test('deleting a course removes its unfinished plan and keeps notes, links and history unlinked', () => {
+  const data = workspace([1800, 1800]);
+  data.tasks.push(...schedule(data, plan()).tasks);
+  data.tasks[0].done = true;
+  const completed = data.tasks[0].id;
+  data.notes.push({ id: 'note', title: 'Idea', text: 'Loop invariant', lesson: 'l0', at: 30, updated: 0 });
+  data.links.push({ id: 'link', title: 'Docs', url: 'https://example.com/', tags: '', course: 'course', category: '', favorite: false });
+  removeCourse(data, 'course');
+  assert.equal(data.courses.length, 0);
+  assert.deepEqual(data.tasks.map(t => t.id), [completed], 'only the completed block remains');
+  assert.equal(data.tasks[0].lesson, '');
+  assert.equal(data.notes[0].lesson, '', 'note kept but unlinked');
+  assert.equal(data.links[0].course, '', 'resource kept but unlinked');
+  assert.ok(schema.safeParse(data).success, 'workspace stays valid');
 });

@@ -557,7 +557,7 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .week-line small { width: 52px; color: var(--muted); }
 .problem-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 26px; }
 .problem-stats small { font-size: 12px; color: var(--muted); }
-.problem-row { display: grid; grid-template-columns: minmax(0,1fr) 14% 15% 15% 75px; align-items: center; gap: 10px; padding: 14px 0; font-size: 13px; }
+.problem-row { display: grid; grid-template-columns: minmax(0,1fr) 14% 15% 15% minmax(112px, max-content); align-items: center; gap: 10px; padding: 14px 0; font-size: 13px; }
 .problem-row:first-child { font-weight: 540; font-size: 12px; padding-top: 0; }
 .problem-row + .problem-row { border-top: 1px solid var(--line); }
 .problem-row:last-child { padding-bottom: 0; }
@@ -580,7 +580,7 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
   .class-grid.no-left .class-notes { grid-column: 1; }
   .class-grid.no-right .lecture-pane { display: none; }
   .class-grid.no-right .video-pane { grid-column: 1; }
-  .problem-row { grid-template-columns: minmax(0,1fr) 16% 18% 70px; }
+  .problem-row { grid-template-columns: minmax(0,1fr) 16% 18% minmax(108px, max-content); }
   .problem-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 1180px) {
@@ -989,3 +989,19 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
   .loader-mark, .loader-shine, .loader-label { animation: none; }
   .running-glyph .arc { stroke-dasharray: none; }
 }
+
+/* Two-step delete: red on hover, a red "Delete?" pill once armed */
+.delete-btn:hover { color: var(--red); }
+.icon-btn.delete-btn .lucide { width: 16px; height: 16px; }
+.icon-btn.delete-btn.armed { width: auto; padding: 0 10px; gap: 6px; color: #fff; background: var(--red); font-size: 12.5px; font-weight: 600; animation: arm-in .2s var(--ease); }
+.btn.delete-btn.armed { color: #fff; background: var(--red); animation: arm-in .2s var(--ease); }
+/* The dark theme's red is a light coral; the armed pill uses a deeper red so white text stays readable. */
+:root[data-theme=dark] .delete-btn.armed { background: #d92d20; }
+@keyframes arm-in { from { transform: scale(.94); opacity: .7; } }
+/* In dense rows the delete button shows on hover or keyboard focus, and always on touch screens. */
+:is(.task-row, .problem-row) .delete-btn { opacity: 0; }
+:is(.task-row, .problem-row):is(:hover, :focus-within) .delete-btn, .delete-btn.armed { opacity: 1; }
+@media (hover: none) { :is(.task-row, .problem-row) .delete-btn { opacity: 1; } }
+.note-actions { gap: 2px; }
+.plan-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); flex-shrink: 0; }
+.plan-row .btn { flex-shrink: 0; }

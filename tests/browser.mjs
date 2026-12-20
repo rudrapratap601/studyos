@@ -142,7 +142,7 @@ await step('auto-planner applies a schedule', async () => {
 const problemRows = page.locator('.dp-row:not(.dp-head)');
 const confirmBox = page.locator('[role="alertdialog"]');
 await step('DSA tracker adds a problem from a pasted link, with a solution, a first attempt and a mistake', async () => {
-  await go('dsa');
+  await go('dsa/problems');
   await problemRows.first().waitFor();
   assert.match(await page.locator('.problem-stats').innerText(), /3 \/ 9 solved/);
   await page.locator('.page-head button:has-text("Add problem")').click();
@@ -170,7 +170,9 @@ await step('DSA tracker adds a problem from a pasted link, with a solution, a fi
   const row = problemRows.filter({ hasText: 'Valid Parentheses' });
   assert.match(await row.innerText(), /Solved[\s\S]*Stack[\s\S]*Tomorrow/, 'solved from the attempt, with the first review tomorrow');
   assert.match(await page.locator('.problem-stats').innerText(), /4 \/ 10 solved/);
-  assert.equal(await page.locator('.dsa-tabs a[data-tab="mistakes"] small').innerText(), '3', 'the mistake went to the mistake notebook');
+  await page.locator('.dsa-tabs button.dsa-tab').click();
+  assert.equal(await page.locator('.more-pop a[data-tab="mistakes"] small').innerText(), '3', 'the mistake went to the mistake notebook');
+  await page.keyboard.press('Escape');
 });
 
 await step('Save & add another keeps the form open, and a half-filled form asks before closing', async () => {
@@ -367,7 +369,8 @@ await step('a backup carries the DSA records and restores them', async () => {
   const saved = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual([saved.dsa.problems.length, saved.dsa.notes.length, saved.dsa.mistakes.length, saved.dsa.folders.length, saved.dsa.settings.length], [11, 3, 4, 3, 1]);
   assert.ok(saved.dsa.attempts.length >= 13 && saved.courses.length >= 4, 'attempts and the rest of the workspace are in the same file');
-  await go('dsa');
+  assert.deepEqual(saved.dsa.patterns, [], 'the library itself is not copied into a backup, only your changes to it');
+  await go('dsa/problems');
   const row = problemRows.filter({ hasText: 'Min Stack' });
   await row.hover();
   await row.locator('button[aria-label="Delete Min Stack"]').click();
@@ -376,9 +379,207 @@ await step('a backup carries the DSA records and restores them', async () => {
   await go('settings');
   await page.locator('input[type="file"]').setInputFiles(file);
   await page.locator('.toast:has-text("Backup restored")').waitFor();
-  await go('dsa');
+  await go('dsa/problems');
   await row.waitFor();
   assert.equal(await problemRows.count(), 11);
+});
+
+await step('DSA overview shows today’s goals, says what to do next and opens the problems behind a topic', async () => {
+  await go('dsa');
+  await page.locator('.ov-grid').waitFor();
+  assert.equal(await page.locator('.page-head h1').innerText(), 'DSA overview');
+  const rings = page.locator('.goal-ring');
+  assert.equal(await rings.count(), 3);
+  assert.equal(await rings.nth(0).getAttribute('aria-label'), 'Solved today: 1 of 2', 'the problem solved in this run counts once');
+  assert.match(await rings.nth(1).getAttribute('aria-label'), /^Minutes practised: 18 of 45$/);
+  assert.match(await page.locator('.ov-foot').innerText(), /in a row[\s\S]*2 reviews done today/);
+  await page.locator('.ov-today button[aria-label="Edit goals"]').click();
+  await page.locator('.goal-pop label:has-text("Problems to solve a day") input').fill('1');
+  await page.locator('.goal-ring[data-done="true"]').first().waitFor();
+  assert.equal(await rings.nth(0).getAttribute('aria-label'), 'Solved today: 1 of 1');
+  await page.locator('.goal-pop label:has-text("Problems to solve a week") input').fill('0');
+  assert.equal(await rings.nth(2).locator('small').first().innerText(), 'no goal', '0 switches a goal off');
+  await page.keyboard.press('Escape');
+  const advice = page.locator('.advice li');
+  assert.ok(await advice.count() >= 2 && await advice.count() <= 4, 'a short list of suggestions');
+  assert.match(await advice.first().innerText(), /Go back to Longest Substring Without Repeating Characters[\s\S]*got stuck on it yesterday/);
+  assert.equal(await page.locator('.ov-chart .bar').count(), 14);
+  assert.ok(await page.locator('.ov-recent .mistake-line').count() >= 5, 'recent attempts and reviews');
+  const topic = page.locator('.mastery-row', { hasText: 'Arrays' });
+  const total = Number((await topic.innerText()).match(/\/ (\d+) solved/)[1]);
+  await topic.click();
+  await problemRows.first().waitFor();
+  assert.equal(await problemRows.count(), total, 'the topic opens its problems');
+  assert.equal(await page.locator('.filter-panel button.pick[aria-pressed="true"]').innerText(), 'Arrays');
+  await go('dsa');
+  await advice.first().locator('button:has-text("Open")').click();
+  await page.locator('.dp-hero h1:has-text("Longest Substring")').waitFor();
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await go('dsa/settings');
+  assert.equal(await page.locator('.settings label:has-text("Problems a day") input').inputValue(), '1', 'goals are saved');
+  await page.locator('.settings label:has-text("Problems a week") input').fill('10');
+  await page.locator('.settings label:has-text("Problems a day") input').fill('2');
+});
+
+await step('pattern library explains a pattern, ties it to problems, and can be edited, reset, removed and extended', async () => {
+  await go('dsa/patterns');
+  const cards = page.locator('.pattern-card');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 25);
+  assert.match(await cards.filter({ hasText: 'Sliding window' }).innerText(), /0 \/ 1 solved/, 'a pattern shows how its problems stand');
+  await page.locator('.toolbar input[type="search"]').fill('without repeating');
+  assert.deepEqual(await cards.locator('h2').allInnerTexts(), ['Sliding window'], 'search reaches the cues');
+  await cards.first().click();
+  await page.locator('.dp-hero h1:has-text("Sliding window")').waitFor();
+  assert.equal(await page.locator('.pattern-points').count(), 4);
+  assert.match(await page.locator('.code-view pre').innerText(), /longestWithKDistinct/);
+  assert.ok(await page.locator('.code-view .hljs-keyword').count() > 3, 'the template is coloured');
+  const mine = page.locator('.dp-layout aside .card').first();
+  assert.match(await mine.innerText(), /Longest Substring Without Repeating Characters/);
+  assert.match(await page.locator('.dp-layout aside').innerText(), /Restarted instead of shrinking the window/, 'open mistakes on its problems');
+
+  // A new name follows through to the problem, and the problem links back.
+  await page.locator('.dp-hero-actions button:has-text("Edit")').click();
+  await dialog.locator('label:has-text("Pattern name") input').fill('Variable window');
+  await dialog.locator('button:has-text("Save pattern")').click();
+  await page.locator('.toast:has-text("Pattern saved")').waitFor();
+  await page.locator('.dp-hero h1:has-text("Variable window")').waitFor();
+  assert.match(await page.locator('.dp-badges').innerText(), /Edited/);
+  await mine.locator('a:has-text("Longest Substring")').click();
+  await page.locator('.dp-tags a.pill.pattern:has-text("Variable window")').click();
+  await page.locator('.dp-hero h1:has-text("Variable window")').waitFor();
+  await page.locator('aside button:has-text("Back to the original")').click();
+  await confirmBox.locator('button:has-text("Use the original")').click();
+  await page.locator('.dp-hero h1:has-text("Sliding window")').waitFor();
+  assert.match(await mine.innerText(), /Longest Substring Without Repeating Characters/, 'the problem got the original name back');
+
+  await page.locator('aside button:has-text("Remove from my library")').click();
+  await confirmBox.locator('button:has-text("Remove")').click();
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 24);
+  await page.locator('.removed-patterns summary').click();
+  await page.locator('.removed-patterns button:has-text("Restore")').click();
+  await page.locator('.toast:has-text("back in your library")').waitFor();
+  assert.equal(await cards.count(), 25);
+
+  await page.locator('.page-head button:has-text("New pattern")').click();
+  await dialog.locator('button:has-text("Save pattern")').click();
+  await dialog.locator('.error:has-text("Give the pattern a name")').waitFor();
+  await dialog.locator('label:has-text("Pattern name") input').fill('Two pointers');
+  await dialog.locator('button:has-text("Save pattern")').click();
+  await dialog.locator('.error:has-text("already have a pattern")').waitFor();
+  await dialog.locator('label:has-text("Pattern name") input').fill('Meet in the middle');
+  await dialog.locator('label:has-text("When to reach for it") textarea').fill('n is around 40\nBrute force over halves is fine');
+  await dialog.locator('textarea[aria-label="Template code"]').fill('long long count = 0;');
+  await dialog.locator('button:has-text("Save pattern")').click();
+  await page.locator('.toast:has-text("Pattern added")').waitFor();
+  await page.locator('.dp-hero h1:has-text("Meet in the middle")').waitFor();
+  assert.equal(await page.locator('.pattern-points li').count(), 2, 'one point per line');
+  await page.locator('.dp-hero-actions button:has-text("Add problem")').click();
+  await dialog.locator('.tag-chip:has-text("Meet in the middle")').waitFor();
+  await dialog.locator('label:has-text("Problem name") input').fill('Subset Sum Halves');
+  await dialog.locator('button:has-text("Save problem")').click();
+  await page.locator('.toast:has-text("Problem added")').waitFor();
+  await mine.locator('a:has-text("Subset Sum Halves")').waitFor();
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.dp-hero h1:has-text("Meet in the middle")').waitFor();
+  await go('dsa/patterns');
+  await page.locator('.choice button:has-text("Yours")').click();
+  assert.deepEqual(await cards.locator('h2').allInnerTexts(), ['Meet in the middle'], 'your own pattern is saved');
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('union find');
+  await page.locator('.command-list button:has-text("Union find")').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.dp-hero h1:has-text("Union find")').waitFor();
+});
+
+await step('practice session picks by mode, runs against the clock without tags, survives a reload and logs the attempt', async () => {
+  await go('dsa');
+  await page.locator('.page-head button:has-text("Practise")').click();
+  const plan = page.locator('.practice-plan');
+  await plan.waitFor();
+  await plan.locator('.mode-options button:has-text("Without help")').click();
+  assert.match(await plan.locator('.form-foot').innerText(), /2 problems to draw from/, 'the two problems solved only with help');
+  await plan.locator('.mode-options button:has-text("One topic or pattern")').click();
+  await plan.locator('label:has-text("Topic or pattern") select').selectOption('Arrays');
+  await plan.locator('.choice button:has-text("Hard")').click();
+  assert.match(await plan.locator('.form-foot').innerText(), /1 problem to draw from/);
+  await plan.locator('.choice button:has-text("Any")').click();
+  await plan.locator('.choice button', { hasText: /^3$/ }).click();
+  await plan.locator('label.check:has-text("Against the clock") input').check();
+  await plan.locator('label.check:has-text("Hide topics and patterns") input').check();
+  await plan.locator('button:has-text("Start with 3 problems")').click();
+
+  const card = page.locator('.session-card');
+  await card.locator('h1:has-text("Trapping Rain Water")').waitFor();
+  assert.equal(await card.locator('.pill:has-text("Arrays")').count(), 0, 'tags are hidden');
+  assert.match(await page.locator('.watch-card').innerText(), /Time limit[\s\S]*40:00 left of 40:00/, 'a Hard problem gets 40 minutes');
+  await page.locator('.watch-card button:has-text("Start solving")').click();
+  await card.locator('button:has-text("Show a hint")').click();
+  assert.match(await card.locator('.insight').innerText(), /Hint 1 · Topic\s*Arrays/i);
+  await page.waitForTimeout(1200);
+  await page.reload({ waitUntil: 'networkidle' });
+  await card.locator('h1:has-text("Trapping Rain Water")').waitFor();
+  assert.equal(await card.locator('.insight').count(), 1, 'the session and its opened hint survive a reload');
+  await card.locator('.recall button:has-text("Log attempt")').click();
+  assert.match(await dialog.locator('.sheet-about').innerText(), /timed, 40 min allowed/);
+  assert.equal(await dialog.locator('label:has-text("Help used") select').inputValue(), 'Hint', 'the hint is recorded as help');
+  assert.ok(Number(await dialog.locator('label:has-text("Seconds") input').inputValue()) >= 1, 'the clock time is carried over');
+  await dialog.locator('button[type="submit"]').click();
+  await page.locator('.toast:has-text("Attempt logged")').waitFor();
+  await page.locator('.session >> text=2 of 3').waitFor();
+  const second = await card.locator('h1').innerText();
+  assert.notEqual(second, 'Trapping Rain Water');
+  await card.locator('button:has-text("Show the solution")').click();
+  await card.locator('.revealed').waitFor();
+  await card.locator('.revealed button:has-text("Log attempt")').click();
+  assert.equal(await dialog.locator('label:has-text("Help used") select').inputValue(), 'Solution');
+  assert.match(await dialog.locator('.choice [aria-checked="true"]').innerText(), /Not solved/);
+  await dialog.locator('button[type="submit"]').click();
+  await page.locator('.session >> text=3 of 3').waitFor();
+  await card.locator('button:has-text("Skip")').click();
+  await page.locator('text=Session complete · 1 of 3 solved').waitFor();
+  assert.deepEqual(await page.locator('.result-list .pill').allInnerTexts(), ['Solved', 'Not solved', 'Skipped']);
+  await page.locator('.result-list a:has-text("Trapping Rain Water")').click();
+  await page.locator('.dp-tabs button:has-text("Attempts")').click();
+  assert.match(await page.locator('.timeline li').first().innerText(), /Solved[\s\S]*Solved with a hint/);
+  await go('dsa/practice');
+  await page.locator('button:has-text("Practise again")').click();
+  assert.equal(await plan.locator('label:has-text("Topic or pattern") select').inputValue(), 'Arrays', 'the same setup is offered again');
+});
+
+await step('DSA analytics add up the records for a period and open the problems behind a number', async () => {
+  await go('dsa/analytics');
+  const kpis = page.locator('.kpis > div');
+  await kpis.first().waitFor();
+  assert.equal(await kpis.count(), 8);
+  const number = async label => (await kpis.filter({ has: page.locator('.eyebrow', { hasText: new RegExp(`^${label}$`) }) }).locator('strong').innerText()).trim();
+  const attempts = Number(await number('Attempts'));
+  assert.ok(attempts >= 15, 'every logged attempt of the last 30 days');
+  assert.equal(await number('Inside the limit'), '1 / 1', 'the timed attempt that had time on the clock, solved inside its limit');
+  assert.equal(await page.locator('.bars .bar').count(), 30);
+  await page.locator('.choice button:has-text("12 weeks")').click();
+  assert.equal(await page.locator('.bars .bar').count(), 12);
+  await page.locator('.choice button:has-text("Attempts")').click();
+  const labels = await page.locator('.bar-stack b').allInnerTexts();
+  assert.equal(labels.reduce((sum, text) => sum + Number(text), 0), Number(await number('Attempts')), 'the bars add up to the total');
+  await page.locator('.choice button:has-text("12 months")').click();
+  assert.equal(await page.locator('.bars .bar').count(), 12);
+  await page.locator('.choice button:has-text("All time")').click();
+  assert.ok(await page.locator('.bars .bar').count() >= 1);
+  assert.match(await page.locator('.status-list').innerText(), /Mastered\s*1/);
+  await page.locator('.choice button:has-text("Patterns")').click();
+  await page.locator('.mastery-line', { hasText: 'Sliding window' }).click();
+  await problemRows.first().waitFor();
+  assert.deepEqual(await problemRows.locator('.dp-name b').allInnerTexts(), ['Longest Substring Without Repeating Characters']);
+  await go('dsa/analytics');
+  await page.locator('.status-list button:has-text("Mastered")').click();
+  await problemRows.first().waitFor();
+  assert.deepEqual(await problemRows.locator('.dp-name b').allInnerTexts(), ['Number of Islands']);
+  await page.locator('.view-chips > button:has-text("All")').click();
+  assert.equal(await problemRows.count(), 12);
 });
 
 await step('resources are saved and searchable', async () => {
@@ -495,7 +696,7 @@ await step('courses, plans, tasks, notes, problems, resources and quizzes can be
   await page.locator('.toast:has-text("Note deleted")').waitFor();
   assert.equal(await page.locator('.note-item').count(), notes - 1);
 
-  await go('dsa');
+  await go('dsa/problems');
   const problems = await problemRows.count();
   await page.locator('.dp-name a').first().click();
   await page.locator('.dp-hero button:has-text("Edit")').click();
@@ -544,7 +745,7 @@ await step('problems from the previous version move into the new tracker once, w
       write.onerror = () => reject(write.error);
     };
   }), oldWorkspace);
-  await old.goto(`${base}/app#dsa`, { waitUntil: 'networkidle' });
+  await old.goto(`${base}/app#dsa/problems`, { waitUntil: 'networkidle' });
   const rows = old.locator('.dp-row:not(.dp-head)');
   await rows.first().waitFor();
   assert.equal(await rows.count(), 2);

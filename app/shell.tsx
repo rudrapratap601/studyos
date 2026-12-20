@@ -6,7 +6,7 @@ import { motion, MotionConfig } from 'motion/react';
 import {
   BookOpen, Bookmark, CalendarDays, ChartNoAxesCombined, Check, ChevronRight, ChevronsUpDown,
   CircleHelp, CodeXml, Command, Database, Download, FileText, Flame, FolderOpen, GraduationCap,
-  LayoutGrid, Laptop, ListTree, Moon, NotebookPen, PanelLeft, Play, Plus, RotateCcw, Search, Settings,
+  LayoutGrid, Laptop, ListTree, Moon, NotebookPen, PanelLeft, Play, Plus, RotateCcw, Search, Settings, Shapes,
   Sun, Timer, Upload, LogOut, Cloud, Menu, X, type LucideIcon,
 } from 'lucide-react';
 import { colors, includes, isSignature, schema, stamp, streak } from '@/lib/study';
@@ -40,6 +40,13 @@ function CommandMenu() {
   const [q, setQ] = useState('');
   const [index, select] = useState(0);
   const active = useRef<HTMLButtonElement>(null);
+  // The pattern library is sizeable text, so it is fetched when the menu first opens rather than shipped with every page.
+  const [patterns, setPatterns] = useState<{ key: string; name: string; topics: string[] }[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (phase === 'ready') void import('@/lib/dsa-patterns').then(({ library }) => live && setPatterns(library(dsa)));
+    return () => { live = false; };
+  }, [dsa, phase]);
   // Until the DSA records are available, the old tracker's problems still lead to the DSA section.
   const problems = phase === 'ready' ? Object.values(dsa.problems).map(p => ({ name: p.title, icon: CodeXml, type: 'Problem',
     key: [...p.topics, ...p.patterns, p.platform, p.sheet].join(' '), run: () => go(`dsa/problems/${p.id}`) })) :
@@ -49,8 +56,11 @@ function CommandMenu() {
     { name: 'New task', icon: Plus, type: 'Action', run: () => show({ kind: 'task' }) },
     { name: 'Add DSA problem', icon: Plus, type: 'Action', key: 'new problem leetcode', run: () => go('dsa/problems/new') },
     { name: 'Start DSA revision', icon: RotateCcw, type: 'Action', key: 'review spaced repetition', run: () => go('dsa/revision') },
+    { name: 'Start DSA practice', icon: Play, type: 'Action', key: 'practise session timed random weak topics', run: () => go('dsa/practice') },
     { name: 'Open Pomodoro timer', icon: Timer, type: 'Action', key: 'focus timer', run: () => show({ kind: 'timer' }) },
     ...navigation.map(([key, name, icon]) => ({ name, icon, type: 'Page', run: () => go(key) })),
+    ...(['Problems', 'Notebook', 'Patterns', 'Revision', 'Analytics', 'Mistakes'] as const).map(name => ({ name: `DSA ${name.toLowerCase()}`, icon: CodeXml,
+      type: 'Page', run: () => go(`dsa/${name.toLowerCase()}`) })),
     ...data.courses.map(c => ({ name: c.name, icon: BookOpen, type: 'Course', run: () => go(`learn/${c.id}`) })),
     ...data.courses.flatMap(c => c.lessons.map(l => ({ name: l.title, icon: Play, type: 'Lecture', run: () => go(`learn/${c.id}/${l.id}`) }))),
     ...data.courses.flatMap(c => c.lessons.flatMap(l => l.chapters.map(ch => ({ name: ch.title, icon: ListTree, type: `Topic · ${stamp(ch.start)}`,
@@ -60,6 +70,7 @@ function CommandMenu() {
     ...Object.values(dsa.notes).filter(n => !n.trashed).map(n => ({ name: n.title, icon: NotebookPen, type: 'DSA note',
       key: `${n.tags.join(' ')} ${n.text.slice(0, 4000)}`, run: () => go(`dsa/notebook/${n.id}`) })),
     ...Object.values(dsa.mistakes).map(m => ({ name: m.title, icon: CodeXml, type: 'Mistake', key: `${m.kind} ${m.topics.join(' ')}`, run: () => go('dsa/mistakes') })),
+    ...patterns.map(pattern => ({ name: pattern.name, icon: Shapes, type: 'Pattern', key: pattern.topics.join(' '), run: () => go(`dsa/patterns/${pattern.key}`) })),
     ...data.links.map(l => ({ name: l.title, icon: FolderOpen, type: 'Resource', key: l.tags, run: () => { window.open(l.url, '_blank', 'noopener,noreferrer'); show(); } })),
     ...data.tasks.map(t => ({ name: t.title, icon: CalendarDays, type: 'Task', run: () => show({ kind: 'task', id: t.id }) })),
     ...data.quizzes.map(a => ({ name: a.title, icon: CircleHelp, type: 'Quiz', run: () => show({ kind: 'attempt', id: a.id }) })),

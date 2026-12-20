@@ -10,9 +10,10 @@ import {
   attemptsOf, blankNote, dsaStatuses, helpLabels, isDue, mastery, masteryGoals, method, methodLabels, settingsOf, setStatus,
   startRevision, statsFor, type Attempt, type Problem, type Status,
 } from '@/lib/dsa';
+import { findEntry, library } from '@/lib/dsa-patterns';
 import { dayKey, locate, stamp } from '@/lib/study';
 import { useStudy } from '../workspace';
-import { Confirm, Empty, IconButton } from '../ui';
+import { Confirm, Empty, IconButton, Meter } from '../ui';
 import { CodeView } from './code';
 import type { DsaDialog } from './forms';
 import { Confidence, StatusPill, Steps, dueLabel, fmtDay, plural, spent } from './kit';
@@ -24,21 +25,28 @@ const tabs = ['Overview', 'Solutions', 'Attempts', 'Mistakes', 'Notes'] as const
 const fence: Record<string, string> = { 'C++': 'cpp', Java: 'java', Python: 'python', JavaScript: 'javascript', TypeScript: 'typescript', C: 'c', 'C#': 'csharp',
   Go: 'go', Rust: 'rust', Kotlin: 'kotlin', Swift: 'swift', SQL: 'sql' };
 
-export function Stopwatch({ p, open, mode = 'Practice' }: { p: Problem; open: Open; mode?: Attempt['mode'] }) {
+// `limit` (seconds) turns the stopwatch into a time limit: it keeps counting past it and says by how much.
+// `help` and `after` belong to a practice session: the help already used, and what to do once the attempt is logged.
+export function Stopwatch({ p, open, mode = 'Practice', limit = 0, help, after }: {
+  p: Problem; open: Open; mode?: Attempt['mode']; limit?: number; help?: Attempt['help']; after?: (attempt: Attempt) => void;
+}) {
   const { watch, start, pause, clear } = useStopwatch();
   const mine = watch?.problem === p.id ? watch : null;
   const other = watch && watch.problem !== p.id && (watch.began || watch.banked) ? watch : null;
   const time = useElapsed(mine);
   const [moving, ask] = useState(false);
-  return <section className="card pad watch-card" data-running={!!mine?.began}>
-    <div className="row spread"><h2>Stopwatch</h2>
+  const over = limit > 0 && time > limit;
+  return <section className="card pad watch-card" data-running={!!mine?.began} data-over={over}>
+    <div className="row spread"><h2>{limit ? 'Time limit' : 'Stopwatch'}</h2>
       {mine && time > 0 && <button className="btn small ghost" onClick={clear}><RotateCcw />Reset</button>}</div>
     <div className="watch-time" role="timer" aria-label={`Time on this problem: ${stamp(time)}`}>{stamp(time)}</div>
+    {limit > 0 && <div className="watch-limit"><Meter value={100 * time / limit} color={over ? 'var(--red)' : 'var(--accent)'} />
+      <small className={over ? 'danger' : 'muted'}>{over ? `${stamp(time - limit)} over the ${stamp(limit)} limit` : `${stamp(limit - time)} left of ${stamp(limit)}`}</small></div>}
     <div className="row"><button className="btn primary grow" onClick={() => mine?.began ? pause() : other ? ask(true) : start(p.id, p.title)}>
       {mine?.began ? <><Pause />Pause</> : <><Play />{time ? 'Resume' : 'Start solving'}</>}</button>
       <button className="btn" onClick={() => {
         pause();
-        open({ kind: 'attempt', problem: p.id, seconds: time, fromWatch: !!mine, mode });
+        open({ kind: 'attempt', problem: p.id, seconds: time, fromWatch: !!mine, mode, limit, help, after });
       }}>Log attempt</button></div>
     <small className="muted">{other ? `The stopwatch is on “${other.title}” (${stamp(elapsed(other))}).` : 'Keeps counting while you solve in another tab.'}</small>
     {moving && other && <Confirm title="Move the stopwatch here?" action="Start here" cancel="Leave it"
@@ -82,6 +90,7 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
   const { data, today, go } = useStudy();
   const p = dsa.problems[id];
   const attempts = useMemo(() => attemptsOf(dsa, id), [dsa.attempts, id]);
+  const patterns = useMemo(() => library(dsa), [dsa.patterns]);
   const [tab, setTab] = useState<(typeof tabs)[number]>('Overview');
   const [peek, setPeek] = useState(false);
   useEffect(() => {
@@ -117,7 +126,13 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
           <small className="muted">{[[p.platform, p.number].filter(Boolean).join(' '), p.sheet].filter(Boolean).join(' · ')}</small></div>
         <h1 className="dp-title">{p.title}</h1>
         {(p.topics.length > 0 || p.patterns.length > 0) && <div className="row wrap dp-tags">
-          {p.topics.map(t => <span key={`t${t}`} className="pill">{t}</span>)}{p.patterns.map(t => <span key={`p${t}`} className="pill pattern">{t}</span>)}</div>}
+          {p.topics.map(t => <span key={`t${t}`} className="pill">{t}</span>)}
+          {p.patterns.map(t => {
+            // A pattern that is in the library opens there.
+            const entry = findEntry(patterns, t);
+            return entry ? <a key={`p${t}`} className="pill pattern" href={`#dsa/patterns/${entry.key}`} title={`Open ${entry.name} in the pattern library`}>{t}</a> :
+              <span key={`p${t}`} className="pill pattern">{t}</span>;
+          })}</div>}
       </div>
       <div className="row wrap dp-hero-actions">
         <select aria-label="Status" value={p.status} onChange={e => change(d => { setStatus(d, p.id, e.target.value as Status, today); })}>
@@ -168,6 +183,7 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
             <div className="row spread"><div className="row wrap timeline-head"><b>{format(parseISO(a.date), 'EEE, MMM d, yyyy')}</b>
               <span className="pill" data-outcome={a.outcome}>{a.outcome}</span>{a.mode === 'Revision' && <span className="pill">Revision</span>}
               <small className="muted">{[a.outcome === 'Solved' ? methodLabels[method(a)] : a.help !== 'None' && helpLabels[a.help], a.seconds > 0 && spent(a.seconds),
+                a.limit > 0 && a.seconds > 0 && `${a.seconds <= a.limit ? 'inside' : 'over'} the ${Math.round(a.limit / 60)}-minute limit`,
                 a.confidence > 0 && `confidence ${a.confidence}/5`, a.language].filter(Boolean).join(' · ')}</small></div>
               <IconButton icon={Pencil} label={`Edit the attempt from ${format(parseISO(a.date), 'MMM d')}`} onClick={() => open({ kind: 'attempt', problem: p.id, id: a.id })} /></div>
             {([['Tried', a.tried], ['Stuck on', a.stuck], ['Insight', a.insight]] as const).map(([label, text]) => text.trim() &&

@@ -21,7 +21,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
 | Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |
 | Planner | Manual tasks with calendar (month/week, drag to move, topic ranges for split videos), plus an automatic planner that schedules topics or splits long lectures across days, packs around your existing tasks, spreads work evenly to a deadline and reserves revision days |
-| DSA | Problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
+| DSA | Overview with daily and weekly goals and suggestions worked out from your own records; problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a pattern library of 25 patterns (when to use each, steps, pitfalls and a C++ template that is compiled and run by the tests), which you can edit and extend; practice sessions by mode (random, weak topics, unfinished, without help, one topic or pattern), optionally against the clock and with tags hidden; analytics with mastery by topic and pattern; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
 | Quizzes | Manual or AI-generated multiple-choice quizzes with scores and explanations |
 | Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
@@ -100,7 +100,7 @@ For safety, a deployed site without Supabase configured disables the server impo
 | `npm run build` / `npm start` | Production build and local production server |
 | `npm run check:env` | Tests the keys in `.env.local` (YouTube, Supabase, Cloudflare) without printing them |
 | `npm run typecheck` | TypeScript check |
-| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks) |
+| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks, goals, analytics, suggestions, practice queues). The pattern library's C++ templates are compiled and run when `g++` is installed, and skipped otherwise |
 | `npm run test:browser` | End-to-end smoke test against a running local-mode server (`BASE_URL`, uses installed Edge or Chrome) |
 | `npm run test:cloud` | End-to-end test of the signed-in path with Supabase replaced by a stand-in inside the test (needs a build made with the stand-in's address; see the comment at the top of `tests/cloud.mjs`) |
 | `npm run test:live` | Pre-deploy check with your real keys: playlist and video import, AI quiz and plan, through the API and the UI (needs a local-mode production server; see the comment at the top of `tests/live.mjs`) |
@@ -124,10 +124,14 @@ app/
     store.tsx         loads and saves DSA records, one row each; old-tracker migration; planner blocks
     stopwatch.tsx     practice stopwatch and its floating widget
     index.tsx         section tabs, DSA settings, one-time database update screen
+    overview.tsx      goals, suggestions, topic mastery, recent activity
     problems.tsx      problem list: views, filters, columns, bulk actions
     problem.tsx       one problem: solutions, attempts, revision, mastery
     forms.tsx         problem, solution, attempt and mistake dialogs
     revision.tsx      review queue and review session
+    patterns.tsx      pattern library, one pattern, pattern editor
+    practice.tsx      practice session: setup, timed solving, hints, summary
+    analytics.tsx     DSA analytics, charts and mastery tables
     notebook.tsx      DSA notebook
     mistakes.tsx      mistake notebook
     code.tsx          highlighted code view and editor
@@ -137,6 +141,8 @@ app/
 lib/
   study.ts            data schema, scheduling algorithm, helpers
   dsa.ts              DSA record shapes and rules: revision, mastery, status, filters, planner blocks
+  dsa-patterns.ts     the built-in pattern library and the rules for editing it
+  dsa-insights.ts     mastery, goals, analytics, suggestions and practice queues, all derived from the records
   dsa-sql.ts          the study_records table (the same text as in supabase.sql)
   sample.ts           demo workspace
 public/brand/         logo, mark and app icons (SVG + PNG)

@@ -5,8 +5,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { X } from 'lucide-react';
 import { duration } from '@/lib/study';
-import type { Revision, Status } from '@/lib/dsa';
+import type { Filter, Revision, Status } from '@/lib/dsa';
+import type { Level, PracticeOptions } from '@/lib/dsa-insights';
+import type { DsaDialog } from './forms';
 
+// What any DSA screen can ask of the section: open a dialog, set up a practice session, or show the problem list filtered.
+export type Section = {
+  open: (dialog: DsaDialog) => void; practise: (options?: Partial<PracticeOptions>) => void; browse: (filter: Partial<Filter>) => void;
+};
 export const fmtDay = (date: string, today: string) => !date ? '—' :
   format(parseISO(date), date.slice(0, 4) === today.slice(0, 4) ? 'MMM d' : 'MMM d, yyyy');
 export function dueLabel(due: string, today: string) {
@@ -14,11 +20,50 @@ export function dueLabel(due: string, today: string) {
   if (days >= 0) return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
   return days === -1 ? '1 day late' : `${-days} days late`;
 }
+export function agoLabel(date: string, today: string) {
+  const days = differenceInCalendarDays(parseISO(today), parseISO(date));
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : fmtDay(date, today);
+}
 export const spent = (seconds: number) => !seconds ? '—' : seconds < 60 ? `${seconds}s` : duration(seconds);
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// A share from 0 to 1 as a percentage; a dash when there is nothing to divide by.
+export const share = (value: number | null) => value === null ? '—' : `${Math.round(value * 100)}%`;
 
 export function StatusPill({ status }: { status: Status }) {
   return <span className="st" data-status={status}><i />{status}</span>;
+}
+// `thin` marks a topic with fewer than three problems, where a high score is not yet called confident.
+export function LevelPill({ level, thin = false }: { level: Level; thin?: boolean }) {
+  return <span className="level" data-level={level} title={thin && level === 'Practising' ? 'Fewer than three problems, so the level stays at Practising' : undefined}>{level}</span>;
+}
+// Progress toward a goal as a ring. With the goal switched off it shows the number alone.
+export function Ring({ have, goal, label, unit = '' }: { have: number; goal: number; label: string; unit?: string }) {
+  const radius = 34;
+  const around = 2 * Math.PI * radius;
+  const filled = goal ? Math.min(1, have / goal) : 0;
+  return <div className="goal-ring" data-done={goal > 0 && have >= goal} role="img" aria-label={`${label}: ${have}${goal ? ` of ${goal}` : ''}${unit}`}>
+    <div className="goal-dial">
+      <svg viewBox="0 0 80 80" aria-hidden><circle cx="40" cy="40" r={radius} />
+        {filled > 0 && <circle cx="40" cy="40" r={radius} strokeDasharray={`${around * filled} ${around}`} transform="rotate(-90 40 40)" />}</svg>
+      <span><strong>{have}</strong><small>{goal ? `of ${goal}${unit}` : 'no goal'}</small></span>
+    </div>
+    <small className="goal-label">{label}</small>
+  </div>;
+}
+// A whole number that saves as soon as it is valid. The box can be emptied while typing; leaving it puts the saved value back.
+export function NumberField({ label, value, min, max, save, disabled = false }: {
+  label: string; value: number; min: number; max: number; save: (value: number) => void; disabled?: boolean;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    setText(String(value));
+  }, [value]);
+  return <label>{label}<input type="number" inputMode="numeric" min={min} max={max} disabled={disabled} value={text}
+    onChange={e => {
+      setText(e.target.value);
+      const next = Number(e.target.value);
+      if (e.target.value.trim() !== '' && Number.isInteger(next) && next >= min && next <= max && next !== value) save(next);
+    }} onBlur={() => setText(String(value))} /></label>;
 }
 // Where a problem stands on the review ladder: one dot per step.
 export function Steps({ revision, intervals }: { revision: Revision; intervals: number[] }) {
@@ -82,9 +127,10 @@ export function TagInput({ label, value, onChange, ideas = [], placeholder = 'Ty
   </Field>;
 }
 // A small panel anchored to its button. It uses the browser's own popover, so a click elsewhere or Escape closes it.
+// `look` is the trigger's class: a button, an icon button, or a tab in the section bar.
 export function Popover({ button, label, children, className = '', align = 'left', look = 'btn' }: {
   button: ReactNode; label: string; children: ReactNode | ((close: () => void) => ReactNode); className?: string; align?: 'left' | 'right';
-  look?: 'btn' | 'btn primary' | 'btn small' | 'icon-btn';
+  look?: string;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);

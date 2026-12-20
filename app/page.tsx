@@ -64,6 +64,7 @@ const features: { icon: LucideIcon; title: string; points: string[] }[] = [
   { icon: CodeXml, title: 'Practice', points: [
     'DSA tracker with saved views, filters and the columns you choose', 'Several solutions per problem, with highlighted code',
     'Every attempt kept, timed by a stopwatch that survives a refresh', 'Spaced revision that hides the solution until you ask',
+    'A pattern library with tested templates, and mastery by topic', 'Practice sessions by mode, timed if you like, with daily goals',
     'A mistake notebook and a DSA notebook with templates', 'Quizzes you write yourself or generate with AI',
   ] },
   { icon: ChartNoAxesCombined, title: 'Progress you can see', points: [

@@ -31,9 +31,6 @@ export const methodLabels: Record<Method | 'Unknown', string> = {
 export const topicIdeas = ['Arrays', 'Strings', 'Hashing', 'Two Pointers', 'Sliding Window', 'Prefix Sum', 'Binary Search', 'Sorting', 'Matrix',
   'Linked List', 'Stack', 'Queue', 'Recursion', 'Backtracking', 'Binary Tree', 'Binary Search Tree', 'Heap', 'Trie', 'Graphs', 'BFS', 'DFS',
   'Topological Sort', 'Union Find', 'Shortest Path', 'Dynamic Programming', 'Greedy', 'Intervals', 'Bit Manipulation', 'Math', 'Segment Tree'];
-export const patternIdeas = ['Two pointers', 'Fast and slow pointers', 'Sliding window', 'Prefix sum', 'Binary search on answer', 'Monotonic stack',
-  'Top K elements', 'Merge intervals', 'Cyclic sort', 'In-place reversal', 'Tree BFS', 'Tree DFS', 'Backtracking', 'Topological sort', 'Union find',
-  'Kadane', '0/1 knapsack', 'Unbounded knapsack', 'Longest increasing subsequence', 'DP on grids', 'DP on strings', 'Bitmask', 'Greedy choice'];
 export const sheetIdeas = ['Striver A2Z', 'Striver SDE Sheet', 'NeetCode 150', 'Blind 75', 'Love Babbar 450', 'LeetCode Top 150', 'CSES Problem Set'];
 
 const day = z.union([date, z.literal('')]);
@@ -71,6 +68,8 @@ export const attemptSchema = z.object({
   id: key, problem: key, date, at: count, seconds: z.number().int().min(0).max(360000),
   outcome: z.enum(outcomes), help: z.enum(helps).default('None'), confidence: rank, language: short(30),
   tried: short(20000), stuck: short(20000), insight: short(20000), mode: z.enum(['Practice', 'Revision']).default('Practice'),
+  // Time allowed in a timed practice session, in seconds; 0 when the attempt was not timed.
+  limit: z.number().int().min(0).max(36000).default(0),
 });
 export const mistakeSchema = z.object({
   id: key, title: label, kind: z.enum(mistakeKinds), problem: ref.default(''), attempt: ref.default(''),
@@ -88,6 +87,17 @@ export const noteSchema = z.object({
   created: count, updated: count,
 });
 export const folderSchema = z.object({ id: key, name: label, parent: ref.default(''), created: count });
+// A pattern you wrote, or your version of a built-in one. Lists (cues, steps, pitfalls, variations) hold one point per line.
+export const patternSchema = z.object({
+  id: key, name: label,
+  // Key of the built-in pattern this record replaces; empty for a pattern of your own.
+  base: ref.default(''),
+  // A built-in pattern you removed from your library.
+  hidden: z.boolean().default(false),
+  summary: short(1000), cues: short(20000), steps: short(20000), pitfalls: short(20000), variations: short(20000),
+  language: short(30), code: body.default(''), time: short(200), space: short(200),
+  topics: tagList, favorite: z.boolean().default(false), created: count, updated: count,
+});
 const filterSchema = z.object({
   q: short(200), status: z.array(z.enum(dsaStatuses)).default(() => []), difficulty: z.array(z.enum(difficulties)).default(() => []),
   topics: tagList, patterns: tagList, tags: tagList, platform: short(300), sheet: short(120),
@@ -97,6 +107,16 @@ const filterSchema = z.object({
 const sortSchema = z.object({ by: z.enum(sortKeys).default('updated'), desc: z.boolean().default(true) });
 const columnList = z.array(z.enum(columnKeys)).max(columnKeys.length);
 const viewSchema = z.object({ id: key, name: label, filter: filterSchema, sort: sortSchema, columns: columnList });
+// Daily and weekly targets; 0 switches a target off.
+const goalsSchema = z.object({
+  solved: z.number().int().min(0).max(50).default(2), minutes: z.number().int().min(0).max(600).default(45),
+  weekly: z.number().int().min(0).max(300).default(10),
+});
+// Minutes allowed per problem in timed practice.
+const limitsSchema = z.object({
+  Easy: z.number().int().min(1).max(240).default(15), Medium: z.number().int().min(1).max(240).default(25),
+  Hard: z.number().int().min(1).max(240).default(40),
+});
 export const settingsSchema = z.object({
   id: z.literal('main'),
   // When the old tracker's problems were brought over; 0 until that has happened.
@@ -108,6 +128,8 @@ export const settingsSchema = z.object({
   columns: columnList.default((): ColumnKey[] => ['difficulty', 'status', 'topics', 'attempts', 'review']),
   sort: sortSchema.default(() => ({ by: 'updated' as const, desc: true })),
   views: z.array(viewSchema).max(30).default(() => []),
+  goals: goalsSchema.default(() => ({ solved: 2, minutes: 45, weekly: 10 })),
+  limits: limitsSchema.default(() => ({ Easy: 15, Medium: 25, Hard: 40 })),
 });
 
 export type Status = (typeof dsaStatuses)[number];
@@ -125,6 +147,7 @@ export type Attempt = z.infer<typeof attemptSchema>;
 export type Mistake = z.infer<typeof mistakeSchema>;
 export type DsaNote = z.infer<typeof noteSchema>;
 export type Folder = z.infer<typeof folderSchema>;
+export type Pattern = z.infer<typeof patternSchema>;
 export type Filter = z.infer<typeof filterSchema>;
 export type Sort = z.infer<typeof sortSchema>;
 export type View = z.infer<typeof viewSchema>;
@@ -135,6 +158,7 @@ export const collections = {
   problems: { kind: 'problem', schema: problemSchema }, attempts: { kind: 'attempt', schema: attemptSchema },
   notes: { kind: 'note', schema: noteSchema }, folders: { kind: 'folder', schema: folderSchema },
   mistakes: { kind: 'mistake', schema: mistakeSchema }, settings: { kind: 'setting', schema: settingsSchema },
+  patterns: { kind: 'pattern', schema: patternSchema },
 } as const;
 export type Collection = keyof typeof collections;
 export type Dsa = { [C in Collection]: Record<string, z.infer<(typeof collections)[C]['schema']>> };
@@ -145,7 +169,7 @@ const byKind = new Map(names.map(name => [collections[name].kind as string, name
 type Table = Record<string, { id: string }>;
 const table = (d: Dsa, name: Collection) => d[name] as Table;
 
-export const emptyDsa = (): Dsa => ({ problems: {}, attempts: {}, notes: {}, folders: {}, mistakes: {}, settings: {} });
+export const emptyDsa = (): Dsa => ({ problems: {}, attempts: {}, notes: {}, folders: {}, mistakes: {}, settings: {}, patterns: {} });
 const defaults = settingsSchema.parse({ id: 'main' });
 export const settingsOf = (d: Dsa): Settings => d.settings.main ?? defaults;
 // For use inside a change: makes sure the settings record exists, then returns it for editing.
@@ -203,6 +227,7 @@ const backupSchema = z.object({
   format: z.literal(1), problems: z.array(problemSchema).default(() => []), attempts: z.array(attemptSchema).default(() => []),
   notes: z.array(noteSchema).default(() => []), folders: z.array(folderSchema).default(() => []),
   mistakes: z.array(mistakeSchema).default(() => []), settings: z.array(settingsSchema).max(1).default(() => []),
+  patterns: z.array(patternSchema).default(() => []),
 });
 // Reads the DSA part of a backup file. Anything invalid rejects the whole file.
 export function parseDsa(raw: unknown): Dsa {
@@ -550,7 +575,7 @@ export const blankProblem = (s: Settings, now = Date.now()): Problem => ({
 });
 export const blankAttempt = (problem: string, today: string, s: Settings, seconds = 0): Attempt => ({
   id: newId(), problem, date: today, at: Date.now(), seconds, outcome: 'Solved', help: 'None', confidence: 0, language: s.language,
-  tried: '', stuck: '', insight: '', mode: 'Practice',
+  tried: '', stuck: '', insight: '', mode: 'Practice', limit: 0,
 });
 export const blankMistake = (today: string, problem = '', attempt = ''): Mistake => ({
   id: newId(), title: '', kind: 'Wrong approach', problem, attempt, what: '', fix: '', avoid: '', topics: [], count: 1, resolved: false,
@@ -560,3 +585,21 @@ export const blankNote = (folder = '', text = '', type: DsaNote['type'] = 'Note'
   id: newId(), title: 'Untitled', text, folder, type, tags: [], favorite: false, trashed: 0, problems: [], links: [],
   created: Date.now(), updated: Date.now(),
 });
+export const blankPattern = (language = ''): Pattern => ({
+  id: newId(), name: '', base: '', hidden: false, summary: '', cues: '', steps: '', pitfalls: '', variations: '', language, code: '',
+  time: '', space: '', topics: [], favorite: false, created: Date.now(), updated: Date.now(),
+});
+// Renames a pattern or topic on every problem that carries it, so a renamed pattern keeps its problems.
+export function renameTag(d: Dsa, field: 'patterns' | 'topics', from: string, to: string) {
+  const old = from.trim().toLowerCase();
+  const next = to.trim();
+  if (!old || !next || old === next.toLowerCase()) return 0;
+  let changed = 0;
+  for (const p of Object.values(d.problems)) {
+    if (!p[field].some(tag => tag.toLowerCase() === old)) continue;
+    const renamed = p[field].map(tag => tag.toLowerCase() === old ? next : tag);
+    p[field] = renamed.filter((tag, i) => renamed.findIndex(other => other.toLowerCase() === tag.toLowerCase()) === i);
+    changed++;
+  }
+  return changed;
+}

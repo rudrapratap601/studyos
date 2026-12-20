@@ -118,7 +118,9 @@ export function WatchFloat() {
   const { watch, pause, start } = useStopwatch();
   const time = useElapsed(watch);
   if (!watch || (!watch.began && !watch.banked)) return null;
-  const visible = route[0] === 'dsa' && ((route[1] === 'problems' && route[2] === watch.problem) || (route[1] === 'revision' && route[2] === 'session'));
+  // Where the stopwatch card itself is on screen, the floating copy stays away.
+  const visible = route[0] === 'dsa' && ((route[1] === 'problems' && route[2] === watch.problem) || (route[1] === 'revision' && route[2] === 'session') ||
+    route[1] === 'practice');
   if (visible) return null;
   return <div className="watch-float" role="timer" aria-label={`Stopwatch for ${watch.title}: ${stamp(time)}`} data-running={!!watch.began}>
     <button className="float-clock" title="Open this problem" onClick={() => go(`dsa/problems/${watch.problem}`)}>

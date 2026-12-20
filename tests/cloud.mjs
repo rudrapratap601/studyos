@@ -178,6 +178,8 @@ await step('the DSA section explains the one-time database update and changes no
 await step('after the update, old problems move over once, with what is known and nothing invented', async () => {
   cloud.table = true;
   await page.locator('.setup-card button:has-text("Check again")').click();
+  await page.locator('.ov-grid').waitFor();
+  await go('dsa/problems');
   await rows.first().waitFor();
   assert.equal(await rows.count(), 3);
   await until(() => cloud.records.size === 4, 'three problems and the settings record');
@@ -205,7 +207,7 @@ await step('after the update, old problems move over once, with what is known an
 
 let added = '';
 await step('saving one problem writes one record and leaves the workspace document alone', async () => {
-  await go('dsa');
+  await go('dsa/problems');
   await rows.first().waitFor();
   const mark = cloud.calls.length;
   await page.locator('.page-head button:has-text("Add problem")').click();
@@ -276,7 +278,41 @@ await step('planner blocks already written by another device are picked up, not 
   assert.equal(await page.locator('.sync-alert').count(), 0, 'and no conflict was raised');
   await go('planner');
   assert.equal(await page.locator('.task-row', { hasText: 'DSA revision' }).count(), 0, 'today’s block is gone');
-  await go('dsa');
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
+await step('a pattern of your own and a changed goal are each one record', async () => {
+  await go('dsa/patterns');
+  await page.locator('.pattern-card').first().waitFor();
+  assert.equal(rowsOf('pattern').length, 0, 'the built-in library is not stored per member');
+  let mark = cloud.calls.length;
+  await page.locator('.page-head button:has-text("New pattern")').click();
+  await dialog.locator('label:has-text("Pattern name") input').fill('Meet in the middle');
+  await dialog.locator('button:has-text("Save pattern")').click();
+  await page.locator('.toast:has-text("Pattern added")').waitFor();
+  await until(() => rowsOf('pattern').length === 1, 'the pattern in the database');
+  const pattern = rowsOf('pattern')[0];
+  assert.deepEqual([pattern.data.name, pattern.data.base, pattern.data.hidden], ['Meet in the middle', '', false]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`pattern/${pattern.id}`] }]);
+
+  // Removing a built-in pattern stores a small marker; restoring it deletes the marker again.
+  await go('dsa/patterns/kadane');
+  await page.locator('aside button:has-text("Remove from my library")').click();
+  await page.locator('[role="alertdialog"] button:has-text("Remove")').click();
+  await until(() => rowsOf('pattern').some(row => row.data.base === 'kadane' && row.data.hidden), 'the marker for the removed pattern');
+  await page.locator('.removed-patterns summary').click();
+  await page.locator('.removed-patterns button:has-text("Restore")').click();
+  await until(() => rowsOf('pattern').length === 1, 'the marker to be deleted');
+
+  mark = cloud.calls.length;
+  await go('dsa/settings');
+  await page.locator('.settings label:has-text("Minutes a day") input').fill('30');
+  await until(() => cloud.records.get('setting/main').data.goals?.minutes === 30, 'the goal in the settings record');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: ['setting/main'] }]);
+  await go('dsa/problems');
   await rows.first().waitFor();
 });
 

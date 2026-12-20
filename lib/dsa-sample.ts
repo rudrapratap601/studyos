@@ -128,7 +128,7 @@ export function demoDsa(legacy: Data['problems'], today: string): Dsa {
   const lists = named('Merge k Sorted Lists');
   if (lists) Object.assign(d.problems[lists.id], { topics: ['Linked List', 'Heap'], patterns: ['Top K elements'], sheet: 'Blind 75', number: '23' });
 
-  const island = add('Number of Islands', 'number-of-islands', 'Medium', ['Graphs', 'DFS', 'Matrix'], ['Tree DFS'], { number: '200', companies: ['Amazon', 'Microsoft'],
+  const island = add('Number of Islands', 'number-of-islands', 'Medium', ['Graphs', 'DFS', 'Matrix'], ['Graph traversal'], { number: '200', companies: ['Amazon', 'Microsoft'],
     solutions: [{ ...blankSolution('C++'), title: 'Sink each island with DFS', kind: 'Optimal', time: 'O(rows × cols)', space: 'O(rows × cols)', code: islands,
       approach: 'Scan the grid. Each time a land cell is found, count one island and flood-fill it to water so it is never counted again.' }] });
   tried(island, 20, 35, 'Solved', { confidence: 3 });

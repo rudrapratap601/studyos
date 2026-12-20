@@ -6,9 +6,10 @@ import { format, isMatch } from 'date-fns';
 import { ArrowUpRight, Plus, Star, X } from 'lucide-react';
 import {
   attemptsOf, blankAttempt, blankMistake, blankProblem, blankRevision, blankSolution, dsaStatuses, helpLabels, helps, logAttempt, method,
-  methodLabels, mistakeKinds, outcomes, patternIdeas, readProblemUrl, removeAttempt, removeProblem, settingsOf, settle, sheetIdeas, solutionKinds,
+  methodLabels, mistakeKinds, outcomes, readProblemUrl, removeAttempt, removeProblem, settingsOf, settle, sheetIdeas, solutionKinds,
   startRevision, statusAfterAttempt, tally, topicIdeas, type Attempt, type Dsa, type Mistake, type Problem, type Solution, type Status,
 } from '@/lib/dsa';
+import { library } from '@/lib/dsa-patterns';
 import { difficulties, id as newId, locate, shift } from '@/lib/study';
 import { useStudy } from '../workspace';
 import { Confirm, DeleteButton, IconButton, LessonSelect, Modal } from '../ui';
@@ -17,14 +18,18 @@ import { Choice, Confidence, Field, TagInput, fmtDay, plural } from './kit';
 import { useStopwatch } from './stopwatch';
 import { useDsa } from './store';
 
-export type DsaDialog = { kind: 'problem'; id?: string; tab?: ProblemTab } | { kind: 'solution'; problem: string; id?: string } |
-  { kind: 'attempt'; problem: string; id?: string; seconds?: number; fromWatch?: boolean; mode?: Attempt['mode'] } |
-  { kind: 'mistake'; id?: string; problem?: string; attempt?: string };
+// `preset` fills in a new problem (its pattern, say). `limit` and `help` describe a timed practice attempt, and `after` hears about the saved attempt.
+export type DsaDialog = { kind: 'problem'; id?: string; tab?: ProblemTab; preset?: Partial<Problem> } | { kind: 'solution'; problem: string; id?: string } |
+  { kind: 'attempt'; problem: string; id?: string; seconds?: number; fromWatch?: boolean; mode?: Attempt['mode']; limit?: number; help?: Attempt['help'];
+    after?: (attempt: Attempt) => void } |
+  { kind: 'mistake'; id?: string; problem?: string; attempt?: string } |
+  // The pattern editor: `entry` is the library key of the pattern to edit, `name` starts a new one off.
+  { kind: 'pattern'; entry?: string; name?: string };
 type ProblemTab = 'Basic' | 'Solution' | 'Attempt' | 'Revision';
 type Slip = { kind: Mistake['kind']; title: string };
 
 // A dialog that asks before throwing away what was typed.
-function Sheet({ title, dirty, close, children }: { title: ReactNode; dirty: boolean; close: () => void; children: (leave: () => void) => ReactNode }) {
+export function Sheet({ title, dirty, close, children }: { title: ReactNode; dirty: boolean; close: () => void; children: (leave: () => void) => ReactNode }) {
   const [asking, ask] = useState(false);
   const leave = () => dirty ? ask(true) : close();
   return <Modal wide className="dsa-sheet" title={title} onClose={leave}>
@@ -87,15 +92,18 @@ function AttemptFields({ a, set }: { a: Attempt; set: (patch: Partial<Attempt>) 
   </>;
 }
 
-export function AttemptDialog({ problem, id, seconds = 0, fromWatch = false, mode = 'Practice', close }: {
-  problem: string; id?: string; seconds?: number; fromWatch?: boolean; mode?: Attempt['mode']; close: () => void;
+export function AttemptDialog({ problem, id, seconds = 0, fromWatch = false, mode = 'Practice', limit = 0, help = 'None', after, close }: {
+  problem: string; id?: string; seconds?: number; fromWatch?: boolean; mode?: Attempt['mode']; limit?: number; help?: Attempt['help'];
+  after?: (attempt: Attempt) => void; close: () => void;
 }) {
   const { dsa, change } = useDsa();
   const { today, notify } = useStudy();
   const watch = useStopwatch();
   const p = dsa.problems[problem];
   const existing = id ? dsa.attempts[id] : undefined;
-  const [a, setA] = useState<Attempt>(() => existing ?? { ...blankAttempt(problem, today, settingsOf(dsa), Math.min(seconds, 21600)), mode });
+  const [a, setA] = useState<Attempt>(() => existing ?? { ...blankAttempt(problem, today, settingsOf(dsa), Math.min(seconds, 21600)), mode, limit, help,
+    // After opening the solution, "not solved" is the honest starting point; it is still yours to change.
+    outcome: help === 'Solution' ? 'Not solved' : 'Solved' });
   const [status, setStatus] = useState<Status | ''>('');
   const [slips, setSlips] = useState<Slip[]>([]);
   const [start] = useState(() => JSON.stringify(a));
@@ -114,8 +122,10 @@ export function AttemptDialog({ problem, id, seconds = 0, fromWatch = false, mod
       if (fromWatch) watch.clear();
       notify(existing ? 'Attempt updated' : 'Attempt logged');
       close();
+      after?.(a);
     }}>
-      <p className="sheet-about cut">{p.title}{existing && <> · logged {format(existing.at, 'MMM d, h:mm a')}</>}</p>
+      <p className="sheet-about cut">{p.title}{existing && <> · logged {format(existing.at, 'MMM d, h:mm a')}</>}
+        {a.limit > 0 && <> · timed, {Math.round(a.limit / 60)} min allowed</>}</p>
       <AttemptFields a={a} set={patch => setA({ ...a, ...patch })} />
       {!existing && <Slips rows={slips} set={setSlips} />}
       {latest && <label>Status after this attempt<select value={status} onChange={e => setStatus(e.target.value as Status | '')}>
@@ -204,13 +214,13 @@ export function MistakeDialog({ id, problem = '', attempt = '', close }: { id?: 
 }
 
 type Plan = 'auto' | 'date' | 'off';
-export function ProblemDialog({ id, tab: firstTab = 'Basic', close }: { id?: string; tab?: ProblemTab; close: () => void }) {
+export function ProblemDialog({ id, tab: firstTab = 'Basic', preset, close }: { id?: string; tab?: ProblemTab; preset?: Partial<Problem>; close: () => void }) {
   const { dsa, change } = useDsa();
   const { data, today, notify } = useStudy();
   const s = settingsOf(dsa);
   const existing = id ? dsa.problems[id] : undefined;
   const fresh = (keep?: Problem) => ({
-    p: existing ?? { ...blankProblem(s), ...(keep ? { platform: keep.platform, sheet: keep.sheet, difficulty: keep.difficulty } : {}) },
+    p: existing ?? { ...blankProblem(s), ...preset, ...(keep ? { platform: keep.platform, sheet: keep.sheet, difficulty: keep.difficulty } : {}) },
     solutions: existing?.solutions.length ? existing.solutions : [blankSolution(s.language)],
     logging: false, a: blankAttempt('new', today, s), slips: [] as Slip[],
     plan: (s.autoRevise ? 'auto' : 'off') as Plan, due: shift(today, 1),
@@ -225,16 +235,17 @@ export function ProblemDialog({ id, tab: firstTab = 'Basic', close }: { id?: str
   const { p } = form;
   const set = (patch: Partial<Problem>) => setForm({ ...form, p: { ...p, ...patch } });
   const all = useMemo(() => Object.values(dsa.problems), [dsa.problems]);
-  // Suggestions: what you have used before, most used first, then the common names.
+  // Suggestions: what you have used before, most used first, then the common names. Patterns come from your pattern library.
+  const patternNames = useMemo(() => library(dsa).map(entry => entry.name), [dsa.patterns]);
   const ideas = useMemo(() => {
     const used = (pick: (problem: Problem) => string[], extra: string[] = []) => [...new Set([...tally(all, pick).map(entry => entry.name), ...extra])];
     return {
-      topics: used(problem => problem.topics, topicIdeas), patterns: used(problem => problem.patterns, patternIdeas),
+      topics: used(problem => problem.topics, topicIdeas), patterns: used(problem => problem.patterns, patternNames),
       tags: used(problem => problem.tags), companies: used(problem => problem.companies),
       platforms: used(problem => [problem.platform].filter(Boolean), ['LeetCode', 'GeeksforGeeks', 'Codeforces', 'CodeChef', 'HackerRank', 'AtCoder', 'CSES']),
       sheets: used(problem => [problem.sheet].filter(Boolean), sheetIdeas),
     };
-  }, [all]);
+  }, [all, patternNames]);
   const course = locate(data, p.lesson).course;
   const tabs: ProblemTab[] = existing ? ['Basic', 'Solution', 'Revision'] : ['Basic', 'Solution', 'Attempt', 'Revision'];
   const fail = (where: ProblemTab, message: string) => {
@@ -370,9 +381,9 @@ export function ProblemDialog({ id, tab: firstTab = 'Basic', close }: { id?: str
       </footer>
     </form>}</Sheet>;
 }
-// Shown by whichever DSA screen opened it.
+// Shown by whichever DSA screen opened it. The pattern editor lives with the pattern library and is shown by the section itself.
 export function DialogHost({ dialog, close }: { dialog?: DsaDialog; close: () => void }) {
-  if (!dialog) return null;
+  if (!dialog || dialog.kind === 'pattern') return null;
   if (dialog.kind === 'problem') return <ProblemDialog key={dialog.id ?? 'new'} {...dialog} close={close} />;
   if (dialog.kind === 'solution') return <SolutionDialog {...dialog} close={close} />;
   if (dialog.kind === 'attempt') return <AttemptDialog {...dialog} close={close} />;

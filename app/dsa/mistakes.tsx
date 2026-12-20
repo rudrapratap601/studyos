@@ -2,8 +2,9 @@
 
 // The mistake notebook: what went wrong, the right idea, and how to catch it next time.
 import { useMemo, useState } from 'react';
-import { Check, Pencil, Plus, Repeat2, TriangleAlert } from 'lucide-react';
+import { Check, Layers, Pencil, Plus, Repeat2, TriangleAlert } from 'lucide-react';
 import { mistakeKinds } from '@/lib/dsa';
+import { cardFrom, mistakeCard } from '@/lib/dsa-cards';
 import { includes } from '@/lib/study';
 import { useStudy } from '../workspace';
 import { Empty, Filter, IconButton } from '../ui';
@@ -42,6 +43,7 @@ export function Mistakes({ open }: { open: (dialog: DsaDialog) => void }) {
       <div className="stack">
         {rows.map(m => {
           const p = dsa.problems[m.problem];
+          const flashcard = cardFrom(dsa, `mistake:${m.id}`);
           return <article key={m.id} className="card pad mistake-card" data-fixed={m.resolved}>
             <div className="row spread wrap"><div className="row wrap"><span className="pill kind">{m.kind}</span>
               {m.count > 1 && <span className="pill hard">{m.count} times</span>}{m.topics.map(t => <span key={t} className="pill">{t}</span>)}</div>
@@ -57,6 +59,8 @@ export function Mistakes({ open }: { open: (dialog: DsaDialog) => void }) {
               <button className="btn small" onClick={() => {
                 if (change(d => { Object.assign(d.mistakes[m.id], { count: Math.min(999, m.count + 1), date: today, resolved: false, updated: Date.now() }); })) notify('Counted. Worth a closer look.');
               }}><Repeat2 />It happened again</button>
+              <button className="btn small" title="A card that asks for the right idea and how to catch this"
+                onClick={() => open(flashcard ? { kind: 'card', id: flashcard.id } : { kind: 'card', preset: mistakeCard(m) })}><Layers />{flashcard ? 'Its flashcard' : 'Make a flashcard'}</button>
               <span className="grow" /><IconButton icon={Pencil} label={`Edit ${m.title}`} onClick={() => open({ kind: 'mistake', id: m.id })} />
             </div>
           </article>;

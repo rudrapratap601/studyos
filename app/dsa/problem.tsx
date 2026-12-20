@@ -4,12 +4,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import {
-  ArrowLeft, ArrowUpRight, Check, Circle, CirclePlay, ExternalLink, EyeOff, FileText, Pause, Pencil, Play, Plus, RotateCcw, Star, TriangleAlert,
+  ArrowLeft, ArrowUpRight, Check, Circle, CirclePlay, ExternalLink, EyeOff, FileText, Layers, Pause, Pencil, Play, Plus, RotateCcw, Star, TriangleAlert,
 } from 'lucide-react';
 import {
   attemptsOf, blankNote, dsaStatuses, helpLabels, isDue, mastery, masteryGoals, method, methodLabels, settingsOf, setStatus,
   startRevision, statsFor, type Attempt, type Problem, type Status,
 } from '@/lib/dsa';
+import { cardFrom, problemCard } from '@/lib/dsa-cards';
 import { findEntry, library } from '@/lib/dsa-patterns';
 import { dayKey, locate, stamp } from '@/lib/study';
 import { useStudy } from '../workspace';
@@ -111,6 +112,8 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
     ['Solved unaided on separate days', m.independent, masteryGoals.independent],
     ['Good reviews in a row', m.reviews, masteryGoals.reviews], ['Confidence', m.confidence, masteryGoals.confidence],
   ];
+  // One flashcard per problem: the key idea on the back, taken from your latest insight to start with.
+  const flashcard = cardFrom(dsa, `problem:${p.id}`);
   const writeUp = () => {
     const tag = fence[s.language] || '';
     const note = { ...blankNote('', `## Problem in my words\n\n## First idea and why it fails\n\n## Key insight\n\n## Solution\n\n\`\`\`${tag}\n\n\`\`\`\n\n## What I would do differently\n`, 'Problem write-up'),
@@ -153,6 +156,8 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
           <div><h2>Notes</h2>{p.notes.trim() ? <p className="prose-text">{p.notes}</p> :
             <p className="muted">Nothing written yet. <button className="text-link" onClick={() => open({ kind: 'problem', id: p.id })}>Add notes</button></p>}</div>
           {insight && <div className="insight"><small className="eyebrow">Last insight · {fmtDay(insight.date, today)}</small><p className="prose-text">{insight.insight}</p></div>}
+          <button className="text-link" onClick={() => open(flashcard ? { kind: 'card', id: flashcard.id } : { kind: 'card', preset: problemCard(p, attempts) })}>
+            <Layers />{flashcard ? 'Open its flashcard' : 'Make a flashcard of the key idea'}</button>
           <dl className="facts">
             <div><dt>Confidence</dt><dd><Confidence value={p.confidence} onChange={confidence => change(d => { d.problems[p.id].confidence = confidence; })} /></dd></div>
             {p.companies.length > 0 && <div><dt>Asked at</dt><dd>{p.companies.join(', ')}</dd></div>}

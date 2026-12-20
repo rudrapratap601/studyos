@@ -4,11 +4,12 @@
 import { useMemo } from 'react';
 import { format, parseISO } from 'date-fns';
 import {
-  ArrowRight, CalendarPlus, CodeXml, Dumbbell, Flame, Gauge, LifeBuoy, Play, Plus, RotateCcw, Shapes, ShieldCheck, Target, Timer, TrendingUp, TriangleAlert,
-  type LucideIcon,
+  ArrowRight, CalendarPlus, CodeXml, Dumbbell, Flame, Gauge, Layers, LifeBuoy, Map as MapIcon, Play, Plus, RotateCcw, Shapes, ShieldCheck, Target, Timer, TrendingUp,
+  TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import { editSettings, settingsOf, startRevision, type Settings } from '@/lib/dsa';
 import { analyse, goalProgress, listed, masteryBy, practiceModes, practicePool, recentActivity, recommend, type Advice } from '@/lib/dsa-insights';
+import { allSheets, finder, nextOnSheets, sheetProgress } from '@/lib/dsa-sheets';
 import { useStudy } from '../workspace';
 import { Empty, Meter } from '../ui';
 import { BucketChart } from './analytics';
@@ -19,11 +20,25 @@ import { useDsa } from './store';
 // Suggestions are keyed by what they are about; the part before the first dash picks the icon.
 const adviceIcons: Record<string, LucideIcon> = {
   review: RotateCcw, stuck: LifeBuoy, weak: Dumbbell, unaided: ShieldCheck, mistake: TriangleAlert, schedule: CalendarPlus, shaky: Gauge, step: TrendingUp,
-  start: Play, add: Plus,
+  start: Play, add: Plus, cards: Layers, list: MapIcon,
 };
 const adviceActions: Record<Advice['action']['kind'], string> = {
-  review: 'Start review', problem: 'Open', practice: 'Practise', mistakes: 'Open notebook', schedule: 'Schedule', add: 'Add problem',
+  review: 'Start review', problem: 'Open', practice: 'Practise', mistakes: 'Open notebook', schedule: 'Schedule', add: 'Add problem', cards: 'Study',
+  sheet: 'Open list',
 };
+// What comes next on the list you are working through, or a pointer to the roadmap when you follow none.
+function listAdvice(d: Parameters<typeof nextOnSheets>[0]): Advice[] {
+  const active = nextOnSheets(d);
+  if (!active) {
+    return settingsOf(d).following.length ? [] : [{ key: 'list-roadmap', weight: 28, action: { kind: 'sheet', key: 'roadmap' }, title: 'Follow the DSA roadmap',
+      reason: 'Sixteen stages from arrays to dynamic programming. It reads your progress from the tracker, so what you have solved already counts.' }];
+  }
+  const { sheet, progress } = active;
+  const next = progress.next!;
+  const stage = sheet.kind === 'roadmap' ? ` Stage ${progress.stage + 1} of ${sheet.sections.length}: ${sheet.sections[progress.stage].name}.` : '';
+  return [{ key: `list-${sheet.key}`, weight: 55, action: next.problem ? { kind: 'problem', id: next.problem.id } : { kind: 'sheet', key: sheet.key },
+    title: `Next on ${sheet.name}: ${next.item.title}`, reason: `${progress.solved} of ${progress.total} solved.${stage}` }];
+}
 
 export function Overview({ open, practise, browse }: Section) {
   const { dsa, change } = useDsa();
@@ -31,7 +46,18 @@ export function Overview({ open, practise, browse }: Section) {
   const s = settingsOf(dsa);
   const rows = useMemo(() => listed(dsa), [dsa.problems, dsa.attempts]);
   const goals = useMemo(() => goalProgress(dsa, today), [dsa, today]);
-  const advice = useMemo(() => recommend(dsa, today).slice(0, 4), [dsa, today]);
+  const advice = useMemo(() => {
+    const own = recommend(dsa, today);
+    // A list's next problem is left out when another suggestion already points at that problem.
+    const pointed = new Set(own.map(entry => entry.action.kind === 'problem' ? entry.action.id : ''));
+    return [...own, ...listAdvice(dsa).filter(entry => entry.action.kind !== 'problem' || !pointed.has(entry.action.id))].sort((a, b) => b.weight - a.weight).slice(0, 4);
+  }, [dsa, today]);
+  const lists = useMemo(() => {
+    const find = finder(Object.values(dsa.problems));
+    const following = settingsOf(dsa).following;
+    return allSheets(dsa).filter(sheet => following.includes(sheet.key)).sort((a, b) => following.indexOf(a.key) - following.indexOf(b.key)).slice(0, 4)
+      .map(sheet => ({ sheet, progress: sheetProgress(sheet, find) }));
+  }, [dsa.problems, dsa.sheets, dsa.settings]);
   const topics = useMemo(() => masteryBy(rows, p => p.topics, today), [rows, today]);
   const month = useMemo(() => analyse(dsa, today, 'month'), [dsa, today]);
   const events = useMemo(() => recentActivity(dsa, 6), [dsa]);
@@ -48,6 +74,8 @@ export function Overview({ open, practise, browse }: Section) {
     else if (action.kind === 'practice') practise(action.options);
     else if (action.kind === 'mistakes') go('dsa/mistakes');
     else if (action.kind === 'add') open({ kind: 'problem' });
+    else if (action.kind === 'cards') go('dsa/cards/review');
+    else if (action.kind === 'sheet') go(`dsa/roadmaps/${action.key}`);
     else if (change(d => action.ids.forEach(id => d.problems[id] && startRevision(d.problems[id], today, s.intervals)))) {
       notify(`${plural(action.ids.length, 'problem')} scheduled for review`);
     }
@@ -69,8 +97,12 @@ export function Overview({ open, practise, browse }: Section) {
       </div>
       <div className="row spread wrap ov-foot">
         <span className="streak row"><Flame />{goals.streak ? `${plural(goals.streak, 'day')} in a row` : 'No streak yet'}</span>
-        {goals.reviews.due > 0 ? <a className="text-link" href="#dsa/revision/session">{plural(goals.reviews.due, 'review')} due<ArrowRight /></a> :
-          <small className="muted">{goals.reviews.done ? `${plural(goals.reviews.done, 'review')} done today` : 'No reviews due'}</small>}
+        <span className="row wrap ov-due">
+          {goals.reviews.due > 0 ? <a className="text-link" href="#dsa/revision/session">{plural(goals.reviews.due, 'review')} due<ArrowRight /></a> :
+            <small className="muted">{goals.reviews.done ? `${plural(goals.reviews.done, 'review')} done today` : 'No reviews due'}</small>}
+          {goals.cards.due > 0 ? <a className="text-link" href="#dsa/cards/review">{plural(goals.cards.due, 'card')} due<ArrowRight /></a> :
+            goals.cards.done > 0 && <small className="muted">{plural(goals.cards.done, 'card')} done</small>}
+        </span>
       </div>
     </section>
 
@@ -84,6 +116,18 @@ export function Overview({ open, practise, browse }: Section) {
       })}</ol>
       {!advice.length && <small className="muted">Nothing is waiting. Add a new problem or start a practice session.</small>}
     </section>
+
+    {lists.length > 0 && <section className="card pad stack ov-lists">
+      <div className="row spread"><div><h2>Your lists</h2><small className="muted">The roadmaps and sheets you follow, and what comes next on each.</small></div>
+        <a className="text-link" href="#dsa/roadmaps">All lists<ArrowRight /></a></div>
+      <div>{lists.map(({ sheet, progress }) => <a key={sheet.key} className="list-row" href={`#dsa/roadmaps/${sheet.key}`}>
+        <span className="badge-icon"><MapIcon /></span>
+        <span className="grow min-w-0"><b className="cut block">{sheet.name}</b>
+          <small className="muted cut block">{progress.next ? `Next: ${progress.next.item.title}` : 'Every problem solved'}
+            {progress.next && sheet.kind === 'roadmap' ? ` · stage ${progress.stage + 1} of ${sheet.sections.length}` : ''}</small></span>
+        <span className="meter"><span style={{ width: `${progress.total ? 100 * progress.solved / progress.total : 0}%` }} /></span>
+        <small className="list-count">{progress.solved} / {progress.total}</small><ArrowRight /></a>)}</div>
+    </section>}
 
     <section className="card pad stack ov-topics">
       <div className="row spread"><div><h2>Topic mastery</h2><small className="muted">How far each topic’s problems are, harder ones counting more.</small></div>

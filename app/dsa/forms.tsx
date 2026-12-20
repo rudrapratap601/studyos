@@ -9,7 +9,9 @@ import {
   methodLabels, mistakeKinds, outcomes, readProblemUrl, removeAttempt, removeProblem, settingsOf, settle, sheetIdeas, solutionKinds,
   startRevision, statusAfterAttempt, tally, topicIdeas, type Attempt, type Dsa, type Mistake, type Problem, type Solution, type Status,
 } from '@/lib/dsa';
+import type { CardDraft } from '@/lib/dsa-cards';
 import { library } from '@/lib/dsa-patterns';
+import { allSheets } from '@/lib/dsa-sheets';
 import { difficulties, id as newId, locate, shift } from '@/lib/study';
 import { useStudy } from '../workspace';
 import { Confirm, DeleteButton, IconButton, LessonSelect, Modal } from '../ui';
@@ -24,7 +26,10 @@ export type DsaDialog = { kind: 'problem'; id?: string; tab?: ProblemTab; preset
     after?: (attempt: Attempt) => void } |
   { kind: 'mistake'; id?: string; problem?: string; attempt?: string } |
   // The pattern editor: `entry` is the library key of the pattern to edit, `name` starts a new one off.
-  { kind: 'pattern'; entry?: string; name?: string };
+  { kind: 'pattern'; entry?: string; name?: string } |
+  // The other editors that live with their own screens: a code template (`entry` is its library key), a list of your own
+  // (`id` edits one, `from` starts one from a sheet name used on problems) and a flashcard (`preset` fills in a new one).
+  { kind: 'template'; entry?: string } | { kind: 'sheet'; id?: string; from?: string } | { kind: 'card'; id?: string; preset?: Partial<CardDraft> };
 type ProblemTab = 'Basic' | 'Solution' | 'Attempt' | 'Revision';
 type Slip = { kind: Mistake['kind']; title: string };
 
@@ -237,15 +242,16 @@ export function ProblemDialog({ id, tab: firstTab = 'Basic', preset, close }: { 
   const all = useMemo(() => Object.values(dsa.problems), [dsa.problems]);
   // Suggestions: what you have used before, most used first, then the common names. Patterns come from your pattern library.
   const patternNames = useMemo(() => library(dsa).map(entry => entry.name), [dsa.patterns]);
+  const listNames = useMemo(() => allSheets(dsa).map(list => list.name), [dsa.sheets]);
   const ideas = useMemo(() => {
     const used = (pick: (problem: Problem) => string[], extra: string[] = []) => [...new Set([...tally(all, pick).map(entry => entry.name), ...extra])];
     return {
       topics: used(problem => problem.topics, topicIdeas), patterns: used(problem => problem.patterns, patternNames),
       tags: used(problem => problem.tags), companies: used(problem => problem.companies),
       platforms: used(problem => [problem.platform].filter(Boolean), ['LeetCode', 'GeeksforGeeks', 'Codeforces', 'CodeChef', 'HackerRank', 'AtCoder', 'CSES']),
-      sheets: used(problem => [problem.sheet].filter(Boolean), sheetIdeas),
+      sheets: used(problem => [problem.sheet].filter(Boolean), [...listNames, ...sheetIdeas]),
     };
-  }, [all, patternNames]);
+  }, [all, patternNames, listNames]);
   const course = locate(data, p.lesson).course;
   const tabs: ProblemTab[] = existing ? ['Basic', 'Solution', 'Revision'] : ['Basic', 'Solution', 'Attempt', 'Revision'];
   const fail = (where: ProblemTab, message: string) => {
@@ -381,9 +387,10 @@ export function ProblemDialog({ id, tab: firstTab = 'Basic', preset, close }: { 
       </footer>
     </form>}</Sheet>;
 }
-// Shown by whichever DSA screen opened it. The pattern editor lives with the pattern library and is shown by the section itself.
+// Shown by whichever DSA screen opened it. The pattern, template, list and flashcard editors live with their own screens
+// and are shown by the section itself.
 export function DialogHost({ dialog, close }: { dialog?: DsaDialog; close: () => void }) {
-  if (!dialog || dialog.kind === 'pattern') return null;
+  if (!dialog || dialog.kind === 'pattern' || dialog.kind === 'template' || dialog.kind === 'sheet' || dialog.kind === 'card') return null;
   if (dialog.kind === 'problem') return <ProblemDialog key={dialog.id ?? 'new'} {...dialog} close={close} />;
   if (dialog.kind === 'solution') return <SolutionDialog {...dialog} close={close} />;
   if (dialog.kind === 'attempt') return <AttemptDialog {...dialog} close={close} />;

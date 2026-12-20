@@ -3,12 +3,14 @@
 // The pattern library: the ideas behind most problems. Each one says when to reach for it, how it goes, where it goes wrong
 // and gives a template, next to your own problems that use it. Patterns can be edited, removed, restored and added.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, CirclePlay, Pencil, Plus, RotateCcw, Shapes, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CirclePlay, Layers, Pencil, Plus, RotateCcw, Shapes, Trash2, Undo2 } from 'lucide-react';
 import { blankPattern, dsaStatuses, settingsOf, tally, topicIdeas } from '@/lib/dsa';
+import { addCards, hasCard, patternCards } from '@/lib/dsa-cards';
 import { listed, masteryBy } from '@/lib/dsa-insights';
 import {
   findEntry, hiddenBuiltIns, library, points, removePattern, resetPattern, restorePattern, savePattern, type Draft,
 } from '@/lib/dsa-patterns';
+import { templateLibrary, templatesFor } from '@/lib/dsa-templates';
 import { includes } from '@/lib/study';
 import { useStudy } from '../workspace';
 import { Confirm, DeleteButton, Empty, Filter } from '../ui';
@@ -90,6 +92,8 @@ export function PatternPage({ id, open, practise, browse }: Section & { id: stri
   const group = masteryBy(mine, () => [entry.name], today)[0];
   const ids = new Set(mine.map(row => row.p.id));
   const mistakes = Object.values(dsa.mistakes).filter(m => !m.resolved && ids.has(m.problem)).sort((a, b) => b.count - a.count || b.date.localeCompare(a.date));
+  const templates = templatesFor(templateLibrary(dsa), entry.name);
+  const [card] = patternCards([entry]);
   const leave = (message: string) => {
     notify(message);
     go('dsa/patterns');
@@ -142,10 +146,19 @@ export function PatternPage({ id, open, practise, browse }: Section & { id: stri
           <div>{mistakes.slice(0, 5).map(m => <button key={m.id} className="mistake-line" onClick={() => open({ kind: 'mistake', id: m.id })}>
             <span className="grow min-w-0"><b className="cut block">{m.title}</b><small className="muted">{m.kind}{m.count > 1 ? ` · ${m.count} times` : ''}</small></span></button>)}</div>
         </section>}
+        {templates.length > 0 && <section className="card pad stack"><div><h2>Code templates</h2><small className="muted">Implementations that go with this pattern.</small></div>
+          <div>{templates.map(template => <a key={template.key} className="mistake-line" href={`#dsa/templates/${template.key}`}>
+            <span className="grow min-w-0"><b className="cut block">{template.name}</b>
+              <small className="muted cut block">{[template.language, template.time.split(',')[0]].filter(Boolean).join(' · ')}</small></span><ArrowRight /></a>)}</div>
+        </section>}
         <section className="card pad stack"><h2>In your library</h2>
           <p className="muted">{entry.origin === 'own' ? 'A pattern you added.' : entry.origin === 'edited' ? 'Your edited copy of a pattern that ships with StudyOS.' :
             'Ships with StudyOS. Edit it to put it in your own words; the original stays available.'}</p>
           <div className="row wrap">
+            {card && (hasCard(dsa, card.source) ? <a className="btn small complete" href="#dsa/cards" title="A flashcard asks you to name this pattern from its signs"><Check />In your flashcards</a> :
+              <button className="btn small" title="A card that shows the signs and asks you to name the pattern" onClick={() => {
+                if (change(d => { addCards(d, [card], today); })) notify('Flashcard added. It is due today.');
+              }}><Layers />Make a flashcard</button>)}
             {entry.origin === 'edited' && <button className="btn small" onClick={() => ask('reset')}><RotateCcw />Back to the original</button>}
             {entry.origin === 'own' ? <DeleteButton text="Delete" label="Delete this pattern" title={`Delete “${entry.name}”?`}
               detail="Problems keep the name as a plain tag." onConfirm={() => {

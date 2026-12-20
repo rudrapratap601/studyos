@@ -25,6 +25,8 @@ export function agoLabel(date: string, today: string) {
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : fmtDay(date, today);
 }
 export const spent = (seconds: number) => !seconds ? '—' : seconds < 60 ? `${seconds}s` : duration(seconds);
+// The wait until a review comes back, in words.
+export const gap = (days: number) => days === 1 ? '1 day' : days < 30 || days % 30 ? `${days} days` : days === 30 ? '1 month' : `${days / 30} months`;
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // A share from 0 to 1 as a percentage; a dash when there is nothing to divide by.
 export const share = (value: number | null) => value === null ? '—' : `${Math.round(value * 100)}%`;

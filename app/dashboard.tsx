@@ -115,10 +115,12 @@ function TodayCard() {
   const tasks = data.tasks.filter(t => t.date === today).sort(byTime);
   const next = tasks.find(t => !t.done && t.time && toMinutes(t.time) > minute)?.id;
   const done = tasks.filter(t => t.done).length;
-  // DSA problems whose review date has arrived, then lectures flagged for revision.
+  // DSA problems whose review date has arrived, flashcards that are due, then lectures flagged for revision.
   const reviews = [
     ...dsa.due.map(p => ({
       key: p.id, title: p.title, meta: `DSA review · ${p.difficulty}`, color: 'var(--gold)', open: () => go(`dsa/revision/session/${p.id}`) })),
+    ...(dsa.cards ? [{ key: 'dsa-cards', title: `${dsa.cards} flashcard${dsa.cards === 1 ? '' : 's'}`, meta: 'DSA flashcards · a few minutes', color: 'var(--gold)',
+      open: () => go('dsa/cards/review') }] : []),
     ...data.courses.flatMap(c => c.lessons.filter(l => l.revise).map(l => ({
       key: l.id, title: l.title, meta: `Revise · ${c.name}`, color: 'var(--accent)', open: () => go(`learn/${c.id}/${l.id}`) }))),
   ].slice(0, 3);

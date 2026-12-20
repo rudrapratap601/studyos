@@ -21,7 +21,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
 | Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |
 | Planner | Manual tasks with calendar (month/week, drag to move, topic ranges for split videos), plus an automatic planner that schedules topics or splits long lectures across days, packs around your existing tasks, spreads work evenly to a deadline and reserves revision days |
-| DSA | Overview with daily and weekly goals and suggestions worked out from your own records; problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a pattern library of 25 patterns (when to use each, steps, pitfalls and a C++ template that is compiled and run by the tests), which you can edit and extend; practice sessions by mode (random, weak topics, unfinished, without help, one topic or pattern), optionally against the clock and with tags hidden; analytics with mastery by topic and pattern; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
+| DSA | Overview with daily and weekly goals and suggestions worked out from your own records; problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a pattern library of 25 patterns (when to use each, steps, pitfalls and a C++ template that is compiled and run by the tests), which you can edit and extend; 28 code templates (Fenwick and segment trees, trie, LCA, KMP, sieve and more), compiled and run the same way, plus your own in any language; a 16-stage roadmap of 117 problems, Blind 75, and any sheet you paste in, all reading their progress from the tracker; flashcards on the same revision ladder, with a 40-card starter deck and cards made from your patterns, mistakes and problems; practice sessions by mode (random, weak topics, unfinished, without help, one topic or pattern), optionally against the clock and with tags hidden; analytics with mastery by topic and pattern; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
 | Quizzes | Manual or AI-generated multiple-choice quizzes with scores and explanations |
 | Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
@@ -100,7 +100,7 @@ For safety, a deployed site without Supabase configured disables the server impo
 | `npm run build` / `npm start` | Production build and local production server |
 | `npm run check:env` | Tests the keys in `.env.local` (YouTube, Supabase, Cloudflare) without printing them |
 | `npm run typecheck` | TypeScript check |
-| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks, goals, analytics, suggestions, practice queues). The pattern library's C++ templates are compiled and run when `g++` is installed, and skipped otherwise |
+| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks, goals, analytics, suggestions, practice queues, roadmap matching and list parsing, flashcard scheduling). The C++ in the pattern library and the code templates is compiled and run when `g++` is installed, and skipped otherwise |
 | `npm run test:browser` | End-to-end smoke test against a running local-mode server (`BASE_URL`, uses installed Edge or Chrome) |
 | `npm run test:cloud` | End-to-end test of the signed-in path with Supabase replaced by a stand-in inside the test (needs a build made with the stand-in's address; see the comment at the top of `tests/cloud.mjs`) |
 | `npm run test:live` | Pre-deploy check with your real keys: playlist and video import, AI quiz and plan, through the API and the UI (needs a local-mode production server; see the comment at the top of `tests/live.mjs`) |
@@ -130,6 +130,9 @@ app/
     forms.tsx         problem, solution, attempt and mistake dialogs
     revision.tsx      review queue and review session
     patterns.tsx      pattern library, one pattern, pattern editor
+    templates.tsx     code templates, one template, template editor
+    roadmaps.tsx      roadmaps and sheets, one list, the editor for a list of your own
+    cards.tsx         flashcards: decks, the study session, card editor
     practice.tsx      practice session: setup, timed solving, hints, summary
     analytics.tsx     DSA analytics, charts and mastery tables
     notebook.tsx      DSA notebook
@@ -142,6 +145,9 @@ lib/
   study.ts            data schema, scheduling algorithm, helpers
   dsa.ts              DSA record shapes and rules: revision, mastery, status, filters, planner blocks
   dsa-patterns.ts     the built-in pattern library and the rules for editing it
+  dsa-templates.ts    the built-in code templates and the rules for editing them
+  dsa-sheets.ts       the roadmap and Blind 75, matching a list to the tracker, reading a pasted list
+  dsa-cards.ts        the starter flashcards, cards made from your records, deck numbers
   dsa-insights.ts     mastery, goals, analytics, suggestions and practice queues, all derived from the records
   dsa-sql.ts          the study_records table (the same text as in supabase.sql)
   sample.ts           demo workspace

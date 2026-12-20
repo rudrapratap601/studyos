@@ -1,4 +1,4 @@
-// The DSA learning system: problems, attempts, revision, notes and mistakes.
+// The DSA learning system: problems, attempts, revision, notes, mistakes, patterns, code templates, sheets and flashcards.
 // Unlike the rest of the workspace, every entry here is stored as its own record, so saving one
 // attempt never re-uploads everything else. This file holds the shapes and the rules; no React.
 import { z } from 'zod';
@@ -98,6 +98,32 @@ export const patternSchema = z.object({
   language: short(30), code: body.default(''), time: short(200), space: short(200),
   topics: tagList, favorite: z.boolean().default(false), created: count, updated: count,
 });
+export const templateGroups = ['Setup', 'Arrays', 'Data structures', 'Graphs', 'Strings', 'Maths', 'Other'] as const;
+// A code template you wrote, or your version of a built-in one. `base` and `hidden` work as they do for patterns; notes hold one point per line.
+export const templateSchema = z.object({
+  id: key, name: label, base: ref.default(''), hidden: z.boolean().default(false),
+  group: short(60), summary: short(1000), notes: short(20000), language: short(30), code: body.default(''), time: short(200), space: short(200),
+  // Names of the patterns this code belongs to.
+  patterns: tagList, created: count, updated: count,
+});
+// A problem list of your own. Progress is not stored here: it is read from the tracker, so a problem has one status everywhere.
+const sheetItemSchema = z.object({
+  title: z.string().trim().min(1).max(300), url: z.union([url, z.literal('')]).default(''),
+  // Empty when the list did not say.
+  difficulty: z.enum(['', ...difficulties]).default(''),
+});
+const sheetSectionSchema = z.object({ name: short(200), items: z.array(sheetItemSchema).max(1000).default(() => []) });
+export const sheetSchema = z.object({
+  id: key, name: label, about: short(2000), sections: z.array(sheetSectionSchema).max(200).default(() => []), created: count, updated: count,
+});
+// A flashcard. It comes back on the same ladder of gaps as a solved problem; switching its revision off pauses it.
+export const cardSchema = z.object({
+  id: key, front: z.string().trim().min(1).max(20000), back: short(20000), code: body.default(''), language: short(30),
+  deck: short(120), topics: tagList,
+  // What the card was made from, such as "pattern:two-pointers" or "mistake:<id>"; empty for a card you wrote.
+  source: short(160),
+  revision: revisionSchema.default(blankRevision), created: count, updated: count,
+});
 const filterSchema = z.object({
   q: short(200), status: z.array(z.enum(dsaStatuses)).default(() => []), difficulty: z.array(z.enum(difficulties)).default(() => []),
   topics: tagList, patterns: tagList, tags: tagList, platform: short(300), sheet: short(120),
@@ -130,6 +156,8 @@ export const settingsSchema = z.object({
   views: z.array(viewSchema).max(30).default(() => []),
   goals: goalsSchema.default(() => ({ solved: 2, minutes: 45, weekly: 10 })),
   limits: limitsSchema.default(() => ({ Easy: 15, Medium: 25, Hard: 40 })),
+  // The roadmaps and sheets you are working through, by key, most recently followed first.
+  following: z.array(key).max(30).default(() => []),
 });
 
 export type Status = (typeof dsaStatuses)[number];
@@ -148,6 +176,9 @@ export type Mistake = z.infer<typeof mistakeSchema>;
 export type DsaNote = z.infer<typeof noteSchema>;
 export type Folder = z.infer<typeof folderSchema>;
 export type Pattern = z.infer<typeof patternSchema>;
+export type Template = z.infer<typeof templateSchema>;
+export type SheetRecord = z.infer<typeof sheetSchema>;
+export type Card = z.infer<typeof cardSchema>;
 export type Filter = z.infer<typeof filterSchema>;
 export type Sort = z.infer<typeof sortSchema>;
 export type View = z.infer<typeof viewSchema>;
@@ -158,7 +189,8 @@ export const collections = {
   problems: { kind: 'problem', schema: problemSchema }, attempts: { kind: 'attempt', schema: attemptSchema },
   notes: { kind: 'note', schema: noteSchema }, folders: { kind: 'folder', schema: folderSchema },
   mistakes: { kind: 'mistake', schema: mistakeSchema }, settings: { kind: 'setting', schema: settingsSchema },
-  patterns: { kind: 'pattern', schema: patternSchema },
+  patterns: { kind: 'pattern', schema: patternSchema }, templates: { kind: 'template', schema: templateSchema },
+  sheets: { kind: 'sheet', schema: sheetSchema }, cards: { kind: 'card', schema: cardSchema },
 } as const;
 export type Collection = keyof typeof collections;
 export type Dsa = { [C in Collection]: Record<string, z.infer<(typeof collections)[C]['schema']>> };
@@ -169,7 +201,9 @@ const byKind = new Map(names.map(name => [collections[name].kind as string, name
 type Table = Record<string, { id: string }>;
 const table = (d: Dsa, name: Collection) => d[name] as Table;
 
-export const emptyDsa = (): Dsa => ({ problems: {}, attempts: {}, notes: {}, folders: {}, mistakes: {}, settings: {}, patterns: {} });
+export const emptyDsa = (): Dsa => ({
+  problems: {}, attempts: {}, notes: {}, folders: {}, mistakes: {}, settings: {}, patterns: {}, templates: {}, sheets: {}, cards: {},
+});
 const defaults = settingsSchema.parse({ id: 'main' });
 export const settingsOf = (d: Dsa): Settings => d.settings.main ?? defaults;
 // For use inside a change: makes sure the settings record exists, then returns it for editing.
@@ -227,7 +261,8 @@ const backupSchema = z.object({
   format: z.literal(1), problems: z.array(problemSchema).default(() => []), attempts: z.array(attemptSchema).default(() => []),
   notes: z.array(noteSchema).default(() => []), folders: z.array(folderSchema).default(() => []),
   mistakes: z.array(mistakeSchema).default(() => []), settings: z.array(settingsSchema).max(1).default(() => []),
-  patterns: z.array(patternSchema).default(() => []),
+  patterns: z.array(patternSchema).default(() => []), templates: z.array(templateSchema).default(() => []),
+  sheets: z.array(sheetSchema).default(() => []), cards: z.array(cardSchema).default(() => []),
 });
 // Reads the DSA part of a backup file. Anything invalid rejects the whole file.
 export function parseDsa(raw: unknown): Dsa {
@@ -418,6 +453,26 @@ export function nextReview(r: Revision, rating: Rating, today: string, intervals
   const days = rating === 'Forgot' ? intervals[0] : rating === 'Hard' ? Math.max(1, Math.round(intervals[current] / 2)) : intervals[next];
   return { stage: next, days, due: shift(today, days) };
 }
+// Flashcards use the same ladder. A card never seen before comes back after the first gap on Good, and skips one step on Easy.
+export const isCardDue = (c: Card, today: string) => c.revision.on && !!c.revision.due && c.revision.due <= today;
+export const dueCards = (d: Dsa, today: string) => Object.values(d.cards).filter(c => isCardDue(c, today))
+  .sort((a, b) => a.revision.due.localeCompare(b.revision.due) || a.created - b.created || a.id.localeCompare(b.id));
+export function nextCardReview(r: Revision, rating: Rating, today: string, intervals: number[]) {
+  if (r.history.length) return nextReview(r, rating, today, intervals);
+  const stage = rating === 'Easy' ? 1 : 0;
+  return { stage, days: intervals[stage], due: shift(today, intervals[stage]) };
+}
+export function reviewCard(d: Dsa, cardId: string, rating: Rating, today: string) {
+  const card = d.cards[cardId];
+  if (!card) return;
+  const r = card.revision;
+  const next = nextCardReview(r, rating, today, settingsOf(d).intervals);
+  r.history.push({ date: today, rating, stage: r.stage, due: r.due, next: next.due });
+  if (r.history.length > 500) r.history.splice(0, r.history.length - 500);
+  Object.assign(r, { on: true, stage: next.stage, due: next.due });
+  card.updated = Date.now();
+  return next;
+}
 export function statusAfterReview(p: Problem, attempts: Attempt[], rating: Rating): Status {
   if (rating === 'Forgot') return 'Needs Revision';
   if (rating === 'Hard') return p.status === 'Mastered' ? 'Solved' : p.status;
@@ -541,6 +596,7 @@ export function activeDsaDays(d: Dsa) {
   return new Set([
     ...Object.values(d.attempts).map(a => a.date),
     ...Object.values(d.problems).flatMap(p => [p.solved, ...p.revision.history.map(h => h.date)]),
+    ...Object.values(d.cards).flatMap(c => c.revision.history.map(h => h.date)),
   ].filter(Boolean));
 }
 
@@ -588,6 +644,16 @@ export const blankNote = (folder = '', text = '', type: DsaNote['type'] = 'Note'
 export const blankPattern = (language = ''): Pattern => ({
   id: newId(), name: '', base: '', hidden: false, summary: '', cues: '', steps: '', pitfalls: '', variations: '', language, code: '',
   time: '', space: '', topics: [], favorite: false, created: Date.now(), updated: Date.now(),
+});
+export const blankTemplate = (language = ''): Template => ({
+  id: newId(), name: '', base: '', hidden: false, group: 'Other', summary: '', notes: '', language, code: '', time: '', space: '', patterns: [],
+  created: Date.now(), updated: Date.now(),
+});
+export const blankSheet = (): SheetRecord => ({ id: newId(), name: '', about: '', sections: [], created: Date.now(), updated: Date.now() });
+// A new card is due straight away, so it shows up in the next session.
+export const blankCard = (today: string, deck = ''): Card => ({
+  id: newId(), front: '', back: '', code: '', language: '', deck, topics: [], source: '',
+  revision: { on: true, stage: 0, due: today, history: [] }, created: Date.now(), updated: Date.now(),
 });
 // Renames a pattern or topic on every problem that carries it, so a renamed pattern keeps its problems.
 export function renameTag(d: Dsa, field: 'patterns' | 'topics', from: string, to: string) {

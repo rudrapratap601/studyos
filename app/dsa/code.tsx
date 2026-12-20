@@ -34,7 +34,9 @@ function Highlight({ code, language }: { code: string; language: string }) {
     const grammar = grammars[language];
     if (code.length > (grammar ? 60000 : 6000)) return null;
     try {
-      return grammar ? lowlight.highlight(grammar, code) : lowlight.highlightAuto(code);
+      const painted = grammar ? lowlight.highlight(grammar, code) : lowlight.highlightAuto(code);
+      // When no language can be told from the text, detection hands back nothing at all: show the code as it is.
+      return painted.children.length ? painted : null;
     } catch {
       return null;
     }

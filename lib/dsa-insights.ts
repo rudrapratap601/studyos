@@ -3,7 +3,7 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { difficulties, monday, shift } from './study';
 import {
-  activeDsaDays, attemptsByProblem, dsaStatuses, dueProblems, isDue, method, ratings, settingsOf, statsFor,
+  activeDsaDays, attemptsByProblem, dsaStatuses, dueCards, dueProblems, isDue, method, ratings, settingsOf, statsFor,
   type Difficulty, type Dsa, type Listed, type Problem, type Status,
 } from './dsa';
 
@@ -94,6 +94,7 @@ export function goalProgress(d: Dsa, today: string) {
     minutes: { have: Math.round(seconds / 60), goal: goals.minutes },
     weekly: { have: solvedBetween(monday(today), today), goal: goals.weekly },
     reviews: { done: problems.reduce((n, p) => n + p.revision.history.filter(h => h.date === today).length, 0), due: problems.filter(p => isDue(p, today)).length },
+    cards: { done: Object.values(d.cards).reduce((n, c) => n + c.revision.history.filter(h => h.date === today).length, 0), due: dueCards(d, today).length },
     streak: dsaStreak(d, today),
   };
 }
@@ -226,7 +227,7 @@ export const practiceQueue = (d: Dsa, options: PracticeOptions, random: () => nu
 export type Advice = {
   key: string; title: string; reason: string; weight: number;
   action: { kind: 'review' } | { kind: 'problem'; id: string } | { kind: 'practice'; options: PracticeOptions } | { kind: 'mistakes' } |
-    { kind: 'schedule'; ids: string[] } | { kind: 'add' };
+    { kind: 'schedule'; ids: string[] } | { kind: 'add' } | { kind: 'cards' } | { kind: 'sheet'; key: string };
 };
 // Suggestions from your own records, most useful first. Each one says what it is based on.
 export function recommend(d: Dsa, today: string): Advice[] {
@@ -247,6 +248,12 @@ export function recommend(d: Dsa, today: string): Advice[] {
     advice.push({ key: 'review', weight: 100 + Math.min(late, 20), action: { kind: 'review' }, title: `Review ${plural(due.length, 'problem')}`,
       reason: late > 0 ? `The oldest has been waiting ${plural(late, 'day')}. A late review still beats a skipped one.` :
         'They are due today. Recall each one before you look at your solution.' });
+  }
+
+  const cards = dueCards(d, today);
+  if (cards.length) {
+    advice.push({ key: 'cards', weight: 90, action: { kind: 'cards' }, title: `Go through ${plural(cards.length, 'flashcard')}`,
+      reason: `${cards.length === 1 ? 'It is' : 'They are'} due, and a card takes seconds. Answer in your head before you turn it over.` });
   }
 
   const waiting = rows.filter(row => (row.p.status === 'Stuck' || row.p.status === 'Attempting') && row.s.last && row.s.last < today)

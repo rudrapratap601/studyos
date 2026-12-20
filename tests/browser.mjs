@@ -70,6 +70,7 @@ await step('dashboard greets the demo learner', async () => {
   await page.locator('.today-row', { hasText: 'DSA revision · 2 problems' }).waitFor();
   assert.equal(await page.locator('.today-row').count(), 5);
   assert.equal(await page.locator('.review-row', { hasText: 'DSA review' }).count(), 2, 'problems due for review');
+  assert.equal(await page.locator('.review-row', { hasText: '5 flashcards' }).count(), 1, 'and the flashcards that are due');
   assert.ok(await page.locator('.segment').count() >= 3, 'time breakdown by category');
   assert.equal(await page.locator('.gantt-row').count(), 4);
   assert.equal(await page.locator('.glass-item').count(), 3);
@@ -370,6 +371,7 @@ await step('a backup carries the DSA records and restores them', async () => {
   assert.deepEqual([saved.dsa.problems.length, saved.dsa.notes.length, saved.dsa.mistakes.length, saved.dsa.folders.length, saved.dsa.settings.length], [11, 3, 4, 3, 1]);
   assert.ok(saved.dsa.attempts.length >= 13 && saved.courses.length >= 4, 'attempts and the rest of the workspace are in the same file');
   assert.deepEqual(saved.dsa.patterns, [], 'the library itself is not copied into a backup, only your changes to it');
+  assert.deepEqual([saved.dsa.cards.length, saved.dsa.templates.length, saved.dsa.sheets.length], [13, 0, 0], 'flashcards are in it; built-in templates and lists are not');
   await go('dsa/problems');
   const row = problemRows.filter({ hasText: 'Min Stack' });
   await row.hover();
@@ -402,7 +404,10 @@ await step('DSA overview shows today’s goals, says what to do next and opens t
   await page.keyboard.press('Escape');
   const advice = page.locator('.advice li');
   assert.ok(await advice.count() >= 2 && await advice.count() <= 4, 'a short list of suggestions');
-  assert.match(await advice.first().innerText(), /Go back to Longest Substring Without Repeating Characters[\s\S]*got stuck on it yesterday/);
+  assert.match(await advice.first().innerText(), /Go through 5 flashcards[\s\S]*Study/, 'what is due comes first');
+  const stuck = advice.filter({ hasText: 'Go back to Longest Substring Without Repeating Characters' });
+  assert.match(await stuck.innerText(), /got stuck on it yesterday/);
+  assert.match(await page.locator('.ov-lists').innerText(), /DSA roadmap[\s\S]*Next: Contains Duplicate · stage 1 of 16[\s\S]*\/ 117/);
   assert.equal(await page.locator('.ov-chart .bar').count(), 14);
   assert.ok(await page.locator('.ov-recent .mistake-line').count() >= 5, 'recent attempts and reviews');
   const topic = page.locator('.mastery-row', { hasText: 'Arrays' });
@@ -412,7 +417,7 @@ await step('DSA overview shows today’s goals, says what to do next and opens t
   assert.equal(await problemRows.count(), total, 'the topic opens its problems');
   assert.equal(await page.locator('.filter-panel button.pick[aria-pressed="true"]').innerText(), 'Arrays');
   await go('dsa');
-  await advice.first().locator('button:has-text("Open")').click();
+  await stuck.locator('button:has-text("Open")').click();
   await page.locator('.dp-hero h1:has-text("Longest Substring")').waitFor();
   await page.waitForTimeout(400);
   await page.reload({ waitUntil: 'networkidle' });
@@ -580,6 +585,329 @@ await step('DSA analytics add up the records for a period and open the problems 
   assert.deepEqual(await problemRows.locator('.dp-name b').allInnerTexts(), ['Number of Islands']);
   await page.locator('.view-chips > button:has-text("All")').click();
   assert.equal(await problemRows.count(), 12);
+});
+
+await step('a roadmap reads its progress from the tracker, files the problems you start or tick, and shows on the overview', async () => {
+  await go('dsa/roadmaps');
+  const lists = page.locator('.sheet-card');
+  await lists.first().waitFor();
+  assert.deepEqual(await lists.locator('h2').allInnerTexts(), ['DSA roadmap', 'Blind 75']);
+  const card = lists.filter({ hasText: 'DSA roadmap' });
+  assert.match(await card.innerText(), /Following[\s\S]*16 stages · 117 problems[\s\S]*\d+ \/ 117 solved/);
+  const solved = Number((await card.innerText()).match(/(\d+) \/ 117 solved/)[1]);
+  assert.ok(solved >= 3, 'what was solved before the roadmap existed counts');
+  assert.match(await page.locator('.loose-list').innerText(), /NeetCode 150[\s\S]*of 5 problems solved/);
+  await card.click();
+  await page.locator('.dp-hero h1:has-text("DSA roadmap")').waitFor();
+  const stages = page.locator('.stage');
+  assert.equal(await stages.count(), 16);
+  assert.equal(await page.locator('.stage[open]').count(), 1, 'a roadmap opens at the stage you are on');
+  const first = stages.first();
+  const row = title => first.locator('.sheet-row', { hasText: title });
+  assert.match(await first.locator('summary').innerText(), /Arrays and hashing[\s\S]*Count, look up and group[\s\S]*\/ 8/);
+  assert.equal(await first.locator('.stage-learn li').count(), 3);
+  assert.deepEqual(await first.locator('.stage-links a.pill').allInnerTexts(), ['Hash map lookup', 'Prefix sum', '2-D prefix sums', 'Difference array']);
+  assert.match(await row('Top K Frequent Elements').locator('.st').innerText(), /Unattempted/, 'found in the tracker by its link');
+  assert.equal(await row('Two Sum').locator('.st').count(), 1);
+  assert.match(await row('Contains Duplicate').innerText(), /Easy[\s\S]*Not in tracker/);
+
+  // Ticking a problem adds it as solved; opening one adds it unattempted, filed under the stage's topics and its pattern.
+  await row('Contains Duplicate').locator('.tick').click();
+  await page.locator('.toast:has-text("Marked as solved")').waitFor();
+  assert.equal(await row('Contains Duplicate').getAttribute('data-done'), 'true');
+  assert.match(await row('Contains Duplicate').locator('.st').innerText(), /Solved/);
+  assert.match(await page.locator('.sheet-meter').innerText(), new RegExp(`^${solved + 1} of 117 solved`));
+  await row('Valid Anagram').locator('.sheet-title').click();
+  await page.locator('.dp-hero h1:has-text("Valid Anagram")').waitFor();
+  assert.match(await page.locator('.dp-badges').innerText(), /Easy[\s\S]*Unattempted[\s\S]*LeetCode 242 · DSA roadmap/);
+  assert.deepEqual(await page.locator('.dp-tags .pill').allInnerTexts(), ['Arrays', 'Hashing', 'Hash map lookup']);
+  await go('dsa/roadmaps/roadmap');
+  assert.match(await row('Valid Anagram').locator('.st').innerText(), /Unattempted/);
+  assert.match(await page.locator('.dp-layout aside').innerText(), /Up next[\s\S]*Stage 1 of 16 · Arrays and hashing[\s\S]*Valid Anagram[\s\S]*Open it/);
+  await first.locator('button:has-text("to my tracker")').click();
+  await page.locator('.toast:has-text("4 problems added to your tracker")').waitFor();
+  assert.equal(await first.locator('.sheet-row:has-text("Not in tracker")').count(), 0);
+
+  // Following a list puts it on the overview with its next problem.
+  const follow = page.locator('.dp-hero-actions button[aria-pressed]');
+  assert.equal(await follow.getAttribute('aria-pressed'), 'true');
+  await go('dsa');
+  assert.match(await page.locator('.ov-lists').innerText(), /DSA roadmap[\s\S]*Next: Valid Anagram · stage 1 of 16/);
+  await page.locator('.ov-lists .list-row').click();
+  await follow.click();
+  await page.locator('.dp-hero-actions button[aria-pressed="false"]').waitFor();
+  await go('dsa');
+  await page.locator('.ov-grid').waitFor();
+  assert.equal(await page.locator('.ov-lists').count(), 0);
+  await go('dsa/roadmaps/roadmap');
+  await follow.click();
+  await page.locator('.dp-hero-actions button[aria-pressed="true"]').waitFor();
+
+  await go('dsa/roadmaps/blind-75');
+  await page.locator('.dp-hero h1:has-text("Blind 75")').waitFor();
+  assert.equal(await page.locator('.sheet-row').count(), 75);
+  assert.equal(await page.locator('.sheet-row .pill:has-text("Premium")').count(), 6);
+  assert.equal(await page.locator('.stage[open]').count(), 10, 'a sheet shows every section that has something left');
+});
+
+await step('a pasted list becomes a sheet of your own, matched to the tracker by link or name', async () => {
+  await go('dsa/roadmaps');
+  const lists = page.locator('.sheet-card');
+  await page.locator('.page-head button:has-text("New list")').click();
+  await dialog.locator('button:has-text("Save list")').click();
+  await dialog.locator('.error:has-text("Give the list a name")').waitFor();
+  await dialog.locator('label:has-text("List name") input').fill('blind 75');
+  await dialog.locator('textarea.sheet-paste').fill('# Warm-up\nTwo Sum | https://leetcode.com/problems/two-sum/ | Easy\n- [Climbing Stairs](https://leetcode.com/problems/climbing-stairs/) (Easy)\n\n# Graphs\n1. Number of Islands\nhttps://codeforces.com/problemset/problem/4/A');
+  assert.match(await dialog.locator('.notice').innerText(), /Read as 4 problems in 2 sections: Two Sum, Climbing Stairs, Number of Islands…/);
+  await dialog.locator('button:has-text("Save list")').click();
+  await dialog.locator('.error:has-text("already have a list")').waitFor();
+  await dialog.locator('label:has-text("List name") input').fill('Interview week');
+  await dialog.locator('button:has-text("Save list")').click();
+  await page.locator('.toast:has-text("List added")').waitFor();
+  await page.locator('.dp-hero h1:has-text("Interview week")').waitFor();
+  const row = title => page.locator('.sheet-row', { hasText: title });
+  assert.equal(await page.locator('.stage').count(), 2);
+  assert.equal(await row('Number of Islands').getAttribute('data-done'), 'true', 'found in the tracker by its name');
+  assert.match(await row('Number of Islands').locator('.st').innerText(), /Mastered/);
+  assert.match(await row('Two Sum').innerText(), /Easy/);
+  assert.match(await row('codeforces.com/problemset/problem/4/A').innerText(), /Not in tracker/);
+  await page.locator('.dp-layout aside button:has-text("Add the other 2")').click();
+  await page.locator('.toast:has-text("2 problems added to your tracker")').waitFor();
+  await page.locator('.dp-layout aside button:has-text("Show the 2 filed under it")').click();
+  await problemRows.first().waitFor();
+  assert.deepEqual((await problemRows.locator('.dp-name b').allInnerTexts()).sort(), ['Climbing Stairs', 'codeforces.com/problemset/problem/4/A']);
+  assert.match(await problemRows.filter({ hasText: 'codeforces.com' }).innerText(), /Unattempted[\s\S]*Graphs/, 'the section it was in became its topic');
+
+  // Renaming the list renames it on the problems filed under it.
+  await go('dsa/roadmaps');
+  await lists.filter({ hasText: 'Interview week' }).click();
+  await page.locator('.dp-layout aside button:has-text("Edit")').click();
+  assert.match(await dialog.locator('textarea.sheet-paste').inputValue(), /^# Warm-up\nTwo Sum \| https:\/\/leetcode\.com\/problems\/two-sum\/ \| Easy\nClimbing Stairs \| /);
+  await dialog.locator('label:has-text("List name") input').fill('Interview fortnight');
+  await dialog.locator('button:has-text("Save list")').click();
+  await page.locator('.toast:has-text("List saved")').waitFor();
+  await page.locator('.dp-hero h1:has-text("Interview fortnight")').waitFor();
+  await page.locator('.dp-layout aside button:has-text("Show the 2 filed under it")').waitFor();
+
+  // A sheet name typed on problems can be turned into a list; deleting the list leaves the problems alone.
+  await go('dsa/roadmaps');
+  await page.locator('.loose-list:has-text("NeetCode 150") button:has-text("Make it a list")').click();
+  await page.locator('.dp-hero h1:has-text("NeetCode 150")').waitFor();
+  assert.equal(await page.locator('.sheet-row').count(), 5);
+  assert.equal(await page.locator('.sheet-row:has-text("Not in tracker")').count(), 0);
+  await page.locator('.dp-layout aside button[aria-label="Delete this list"]').click();
+  await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.locator('.toast:has-text("List deleted")').waitFor();
+  await page.locator('.loose-list:has-text("NeetCode 150")').waitFor();
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await lists.first().waitFor();
+  assert.deepEqual(await lists.locator('h2').allInnerTexts(), ['DSA roadmap', 'Blind 75', 'Interview fortnight'], 'your list is saved');
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('interview fortnight');
+  await page.locator('.command-list button', { hasText: 'Interview fortnight' }).filter({ hasText: 'List' }).click();
+  await page.locator('.dp-hero h1:has-text("Interview fortnight")').waitFor();
+});
+
+await step('code templates show checked code, link to their patterns, and can be edited, reset, removed and added', async () => {
+  await go('dsa/templates');
+  const cards = page.locator('.template-card');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 28);
+  assert.deepEqual(await page.locator('.template-group > .eyebrow').allTextContents(), ['Setup', 'Arrays', 'Data structures', 'Graphs', 'Strings', 'Maths']);
+  await page.locator('.toolbar input[type="search"]').fill('prefix sum');
+  assert.deepEqual(await cards.locator('h2').allInnerTexts(), ['2-D prefix sums', 'Difference array', 'Fenwick tree'], 'search reaches the patterns a template goes with');
+  await cards.nth(2).click();
+  await page.locator('.dp-hero h1:has-text("Fenwick tree")').waitFor();
+  assert.match(await page.locator('.code-view pre').innerText(), /struct Fenwick/);
+  assert.ok(await page.locator('.code-view .hljs-keyword').count() > 5, 'the code is coloured');
+  assert.equal(await page.locator('.template-notes li').count(), 4);
+  await page.locator('.dp-layout aside a.pill.pattern:has-text("Prefix sum")').click();
+  await page.locator('.dp-hero h1:has-text("Prefix sum")').waitFor();
+  const linked = page.locator('.dp-layout aside .card', { hasText: 'Code templates' });
+  assert.deepEqual(await linked.locator('.mistake-line b').allInnerTexts(), ['2-D prefix sums', 'Difference array', 'Fenwick tree'], 'the pattern lists its templates');
+  await linked.locator('a:has-text("Difference array")').click();
+  await page.locator('.dp-hero h1:has-text("Difference array")').waitFor();
+
+  await page.locator('.dp-hero-actions button:has-text("Edit")').click();
+  await dialog.locator('textarea[aria-label="Template code"]').fill('// mine\nstruct Diff {};');
+  await dialog.locator('button:has-text("Save template")').click();
+  await page.locator('.toast:has-text("Template saved")').waitFor();
+  await page.locator('.code-view pre:has-text("struct Diff {}")').waitFor();
+  assert.match(await page.locator('.dp-badges').innerText(), /Edited/);
+  await page.locator('.dp-layout aside button:has-text("Back to the original")').click();
+  await confirmBox.locator('button:has-text("Use the original")').click();
+  await page.locator('.code-view pre:has-text("struct DifferenceArray")').waitFor();
+  await page.locator('.dp-layout aside button:has-text("Remove from my library")').click();
+  await confirmBox.locator('button:has-text("Remove")').click();
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 27);
+  await page.locator('.removed-patterns summary').click();
+  await page.locator('.removed-patterns button:has-text("Restore")').click();
+  await page.locator('.toast:has-text("back in your library")').waitFor();
+  assert.equal(await cards.count(), 28);
+
+  await page.locator('.page-head button:has-text("New template")').click();
+  await dialog.locator('button:has-text("Save template")').click();
+  await dialog.locator('.error:has-text("Give the template a name")').waitFor();
+  await dialog.locator('label:has-text("Template name") input').fill('Trie');
+  await dialog.locator('button:has-text("Save template")').click();
+  await dialog.locator('.error:has-text("Paste or type the code")').waitFor();
+  await dialog.locator('select[aria-label="Language"]').selectOption('Python');
+  await dialog.locator('textarea[aria-label="Template code"]').fill('def read_grid(rows):\n    return [input() for _ in range(rows)]');
+  await dialog.locator('button:has-text("Save template")').click();
+  await dialog.locator('.error:has-text("already have a template")').waitFor();
+  await dialog.locator('label:has-text("Template name") input').fill('Read a grid');
+  await dialog.locator('label:has-text("Group") select').selectOption('Setup');
+  await dialog.locator('label:has-text("Good to know") textarea').fill('Strip the newline\nRows first');
+  await dialog.locator('input[aria-label="Patterns it goes with"]').fill('Graph traversal');
+  await dialog.locator('input[aria-label="Patterns it goes with"]').press('Enter');
+  await dialog.locator('button:has-text("Save template")').click();
+  await page.locator('.toast:has-text("Template added")').waitFor();
+  await page.locator('.dp-hero h1:has-text("Read a grid")').waitFor();
+  assert.match(await page.locator('.dp-badges').innerText(), /Setup[\s\S]*Yours[\s\S]*Python/);
+  assert.equal(await page.locator('.template-notes li').count(), 2, 'one point per line');
+  assert.ok(await page.locator('.code-view .hljs-keyword').count() >= 3, 'coloured as Python');
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.dp-hero h1:has-text("Read a grid")').waitFor();
+  await go('dsa/templates');
+  await page.locator('.choice button:has-text("Yours")').click();
+  assert.deepEqual(await cards.locator('h2').allInnerTexts(), ['Read a grid'], 'your own template is saved');
+  await go('dsa/patterns/graph-traversal');
+  await page.locator('.dp-layout aside .card:has-text("Code templates") a:has-text("Read a grid")').waitFor();
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('segment tree with lazy');
+  await page.locator('.command-list button:has-text("Segment tree with lazy propagation")').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.dp-hero h1:has-text("Segment tree with lazy propagation")').waitFor();
+});
+
+await step('flashcards come back on a schedule, bring a forgotten card round again, and are made from decks, mistakes and problems', async () => {
+  await go('dsa/cards');
+  const rows = page.locator('.card-row');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 13);
+  const stat = async label => (await page.locator('.rev-stats > div', { has: page.locator('.eyebrow', { hasText: new RegExp(`^${label}$`) }) }).locator('strong').innerText()).trim();
+  const badge = page.locator('.dsa-tabs a[data-tab="cards"] small');
+  assert.deepEqual([await stat('Due now'), await stat('New'), await stat('Reviewed today'), await stat('Remembered')], ['5', '7', '0', '93%']);
+  assert.equal(await badge.innerText(), '5');
+  assert.match(await page.locator('.deck-row', { hasText: 'DSA essentials' }).innerText(), /12 cards · 6 new[\s\S]*4 due/);
+  const show = async () => {
+    await page.locator('.recall').waitFor();
+    await page.keyboard.press('Space');
+    await page.locator('.rate-row').waitFor();
+  };
+
+  // One deck: the answer stays hidden until asked for, and a forgotten card comes round again without moving its date twice.
+  await page.locator('.deck-row', { hasText: 'Mistakes' }).locator('a.btn').click();
+  await page.locator('.flash').waitFor();
+  assert.match(await page.locator('.flash-face').first().innerText(), /Used hi = mid with lo <= hi[\s\S]*What is the right idea/);
+  assert.equal(await page.locator('.flash-face.revealed').count(), 0);
+  await page.keyboard.press('3');
+  assert.equal(await page.locator('.recall').count(), 1, 'a card cannot be rated before its answer is shown');
+  await show();
+  assert.match(await page.locator('.flash-face.revealed').innerText(), /lo <= hi goes with hi = mid - 1[\s\S]*Trace a two-element array by hand[\s\S]*Open the mistake notebook/);
+  assert.deepEqual(await page.locator('.rate-row button small').allInnerTexts(), ['1 day', '1 day', '1 day', '3 days'], 'a new card comes back tomorrow unless it was easy');
+  await page.keyboard.press('1');
+  await page.locator('.flash .pill:has-text("Second look")').waitFor();
+  assert.match(await page.locator('.flash-session > .row small').innerText(), /Second look · 1 card left · Mistakes/);
+  await show();
+  await page.keyboard.press('1');
+  await show();
+  await page.locator('.rate-row.pair-row button:has-text("Got it")').click();
+  await page.locator('.empty h3:has-text("Session complete · 1 card")').waitFor();
+  assert.match(await page.locator('.empty').innerText(), /1 forgot/);
+  await page.locator('.empty a:has-text("Back to flashcards")').click();
+  await rows.first().waitFor();
+  assert.deepEqual([await stat('Due now'), await stat('Reviewed today')], ['4', '1']);
+
+  // Everything that is due: a card seen before moves up the ladder, and the keys rate.
+  await page.locator('.page-head a:has-text("Study · 4")').click();
+  await show();
+  assert.match(await page.locator('.flash-face').first().innerText(), /The limit is about one second/);
+  assert.deepEqual(await page.locator('.rate-row button small').allInnerTexts(), ['1 day', '1 day', '3 days', '7 days']);
+  await page.keyboard.press('3');
+  for (const key of ['3', '4', '2']) {
+    await show();
+    await page.keyboard.press(key);
+  }
+  await page.locator('.empty h3:has-text("Session complete · 4 cards")').waitFor();
+  assert.match(await page.locator('.empty').innerText(), /1 hard · 2 good · 1 easy/);
+  await go('dsa/cards');
+  await rows.first().waitFor();
+  assert.deepEqual([await stat('Due now'), await stat('New'), await stat('Reviewed today')], ['0', '3', '5']);
+  assert.equal(await badge.count(), 0, 'nothing due, no badge');
+  await go('dsa');
+  assert.match(await page.locator('.ov-foot').innerText(), /5 cards done/);
+
+  // Ready-made cards arrive ten a day; a deck is offered once.
+  await go('dsa/cards');
+  const offer = name => page.locator('.offer', { hasText: name });
+  assert.match(await offer('DSA essentials').innerText(), /Add 28 cards/);
+  await offer('Name the pattern').locator('button').click();
+  await page.locator('.toast:has-text("26 cards added, ten new ones a day")').waitFor();
+  assert.equal(await offer('Name the pattern').count(), 0);
+  assert.deepEqual([await stat('Due now'), await stat('New')], ['10', '29']);
+  await go('dsa/patterns/kadane');
+  await page.locator('.dp-layout aside a:has-text("In your flashcards")').waitFor();
+
+  // From a mistake and from a problem: the form opens filled in, and the source remembers its card.
+  await go('dsa/mistakes');
+  const slip = page.locator('.mistake-card', { hasText: 'Restarted instead of shrinking the window' });
+  await slip.locator('button:has-text("Make a flashcard")').click();
+  assert.match(await dialog.locator('label:has-text("Question") textarea').inputValue(), /^Restarted instead of shrinking the window\n\nWhat is the right idea/);
+  assert.equal(await dialog.locator('label:has-text("Deck") input').inputValue(), 'Mistakes');
+  await dialog.locator('button:has-text("Save card")').click();
+  await page.locator('.toast:has-text("Card added")').waitFor();
+  await slip.locator('button:has-text("Its flashcard")').waitFor();
+  await go('dsa/problems');
+  await page.locator('.dp-name a:has-text("Two Sum")').click();
+  await page.locator('button:has-text("Make a flashcard of the key idea")').click();
+  assert.match(await dialog.locator('label:has-text("Answer") textarea').inputValue(), /^Insert after the lookup/);
+  await dialog.locator('button:has-text("Save card")').click();
+  await page.locator('button:has-text("Open its flashcard")').click();
+  assert.match(await dialog.locator('label:has-text("Question") textarea').inputValue(), /^Two Sum\n\nWhat is the key idea\?$/);
+  await dialog.locator('button:has-text("Cancel")').click();
+
+  // A card of your own, with code. Pausing it takes it out of the session it is in.
+  await go('dsa/cards');
+  await page.locator('.page-head button:has-text("New card")').click();
+  await dialog.locator('button:has-text("Save card")').click();
+  await dialog.locator('.error:has-text("Write the question")').waitFor();
+  await dialog.locator('label:has-text("Question") textarea').fill('How do you reverse a vector in C++?');
+  await dialog.locator('label.check:has-text("The answer includes code") input').check();
+  assert.equal(await dialog.locator('select[aria-label="Language"]').inputValue(), 'C++', 'your usual language is offered');
+  await dialog.locator('select[aria-label="Language"]').selectOption('');
+  await dialog.locator('textarea[aria-label="Answer code"]').fill('reverse(v.begin(), v.end());');
+  await dialog.locator('label:has-text("Deck") input').fill('C++');
+  await dialog.locator('button:has-text("Save & add another")').click();
+  await page.locator('.toast:has-text("Card added")').waitFor();
+  assert.equal(await dialog.locator('label:has-text("Question") textarea').inputValue(), '', 'the form is ready for the next card');
+  assert.equal(await dialog.locator('label:has-text("Deck") input').inputValue(), 'C++', 'in the same deck');
+  await dialog.locator('button:has-text("Cancel")').click();
+  await page.locator('.deck-row', { hasText: 'C++' }).locator('a.btn').click();
+  await show();
+  assert.equal(await page.evaluate(() => location.hash), '#dsa/cards/review/C%2B%2B');
+  assert.match(await page.locator('.flash .code-view pre').innerText(), /reverse\(v\.begin\(\), v\.end\(\)\);/, 'code is shown even when its language cannot be told');
+  await page.locator('.flash button[aria-label="Edit this card"]').click();
+  await dialog.locator('label.check:has-text("Keep this card coming back") input').uncheck();
+  await dialog.locator('button:has-text("Save card")').click();
+  await page.locator('.empty h3:has-text("Nothing is due in C++")').waitFor();
+  await go('dsa/cards');
+  await page.locator('.choice button:has-text("Paused")').click();
+  assert.deepEqual(await rows.locator('b').allInnerTexts(), ['How do you reverse a vector in C++?']);
+  await rows.first().click();
+  await dialog.locator('button[aria-label="Delete this card"]').click();
+  await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.locator('.toast:has-text("Card deleted")').waitFor();
+  await page.locator('.choice button:has-text("All")').click();
+  assert.equal(await rows.count(), 41);
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 41, 'cards and their reviews are saved');
+  assert.deepEqual([await stat('Due now'), await stat('Reviewed today')], ['12', '5']);
 });
 
 await step('resources are saved and searchable', async () => {

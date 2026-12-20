@@ -1,8 +1,9 @@
 // Demo content for the DSA system. Used only by the local demo workspace; members always start from their own data.
 import {
-  blankAttempt, blankMistake, blankNote, blankProblem, blankSolution, editSettings, emptyDsa, importLegacy, logAttempt, review, settingsOf,
-  type Attempt, type Dsa, type Problem,
+  blankAttempt, blankMistake, blankNote, blankProblem, blankSolution, editSettings, emptyDsa, importLegacy, logAttempt, review, reviewCard, settingsOf,
+  type Attempt, type Dsa, type Problem, type Rating,
 } from './dsa';
+import { addCards, mistakeCard, starterCards } from './dsa-cards';
 import { id, shift, type Data } from './study';
 
 const twoSum = `vector<int> twoSum(vector<int>& nums, int target) {
@@ -158,5 +159,17 @@ export function demoDsa(legacy: Data['problems'], today: string): Dsa {
     problems: longest ? [longest.id] : [], updated: now - 3600000 };
   d.notes.demoSearch = { ...blankNote('demoConcepts', searchNote, 'Concept'), id: 'demoSearch', title: 'Binary search invariants', tags: ['searching'],
     problems: binary ? [binary.id] : [], links: ['demoWindow'], updated: now - 7200000 };
+
+  // The learner follows the roadmap and has a small deck of flashcards under way: some learned, some due, some still to come.
+  editSettings(d).following = ['roadmap'];
+  addCards(d, starterCards().slice(0, 12), today, 100, now);
+  const cards = Object.values(d.cards).sort((a, b) => a.created - b.created);
+  const seen = (from: number, to: number, ...reviews: [number, Rating][]) => cards.slice(from, to).forEach(card =>
+    reviews.forEach(([days, rating]) => reviewCard(d, card.id, rating, ago(days))));
+  seen(0, 3, [8, 'Good'], [7, 'Good'], [4, 'Good']);
+  seen(3, 5, [3, 'Good'], [2, 'Easy']);
+  seen(5, 6, [1, 'Forgot']);
+  cards.slice(9).forEach(card => { card.revision.due = shift(today, 1); });
+  if (d.mistakes.demo1) addCards(d, [mistakeCard(d.mistakes.demo1)], today, 100, now + 50);
   return d;
 }

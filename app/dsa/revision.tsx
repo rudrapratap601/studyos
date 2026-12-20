@@ -10,13 +10,12 @@ import { useStudy } from '../workspace';
 import { Empty } from '../ui';
 import { CodeView } from './code';
 import type { DsaDialog } from './forms';
-import { Popover, StatusPill, Steps, dueLabel, fmtDay, plural } from './kit';
+import { Popover, StatusPill, Steps, dueLabel, fmtDay, gap, plural } from './kit';
 import { Stopwatch } from './problem';
 import { useDsa } from './store';
 
 type Open = (dialog: DsaDialog) => void;
 const about: Record<Rating, string> = { Forgot: 'Could not recall it', Hard: 'Got there with effort', Good: 'Recalled it', Easy: 'Instant' };
-const gap = (days: number) => days === 1 ? '1 day' : days < 30 ? `${days} days` : days % 30 ? `${days} days` : days === 30 ? '1 month' : `${days / 30} months`;
 
 function Move({ p }: { p: Problem }) {
   const { change } = useDsa();

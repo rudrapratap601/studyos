@@ -7,7 +7,7 @@ import { get, update } from 'idb-keyval';
 import { produce } from 'immer';
 import { CloudAlert } from 'lucide-react';
 import {
-  activeDsaDays, check, diff, dueProblems, editSettings, emptyDsa, exportDsa, fromRows, importLegacy, settingsOf, syncPlanner,
+  activeDsaDays, check, diff, dueCards, dueProblems, editSettings, emptyDsa, exportDsa, fromRows, importLegacy, settingsOf, syncPlanner,
   type Dsa, type Row, type RowKey,
 } from '@/lib/dsa';
 import { backup, useStudy } from '../workspace';
@@ -97,10 +97,10 @@ export function useDsaSummary() {
   const { dsa, phase } = useDsa();
   return useMemo(() => {
     if (phase !== 'ready') {
-      return { days: new Set<string>(), solved: data.problems.map(p => p.solved).filter(Boolean),
+      return { days: new Set<string>(), solved: data.problems.map(p => p.solved).filter(Boolean), cards: 0,
         due: data.problems.filter(p => p.review && p.review <= today && p.status !== 'Solved').map(p => ({ id: p.id, title: p.title, difficulty: p.difficulty })) };
     }
-    return { days: activeDsaDays(dsa), solved: Object.values(dsa.problems).map(p => p.solved).filter(Boolean),
+    return { days: activeDsaDays(dsa), solved: Object.values(dsa.problems).map(p => p.solved).filter(Boolean), cards: dueCards(dsa, today).length,
       due: dueProblems(dsa, today).map(p => ({ id: p.id, title: p.title, difficulty: p.difficulty })) };
   }, [dsa, phase, data.problems, today]);
 }

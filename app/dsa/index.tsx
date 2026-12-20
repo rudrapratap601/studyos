@@ -4,16 +4,17 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import {
-  ChartNoAxesColumn, Check, ChevronDown, CirclePlay, CloudAlert, CodeXml, Copy, Database, Ellipsis, ExternalLink, LayoutDashboard, NotebookPen, Plus, RotateCcw,
-  Settings2, Shapes, TriangleAlert, type LucideIcon,
+  Braces, ChartNoAxesColumn, Check, ChevronDown, CirclePlay, CloudAlert, CodeXml, Copy, Database, Ellipsis, ExternalLink, Layers, LayoutDashboard, Map as MapIcon,
+  NotebookPen, Plus, RotateCcw, Settings2, Shapes, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
-import { defaultIntervals, dueProblems, editSettings, emptyFilter, settingsOf, type Settings } from '@/lib/dsa';
+import { defaultIntervals, dueCards, dueProblems, editSettings, emptyFilter, settingsOf, type Settings } from '@/lib/dsa';
 import type { PracticeOptions } from '@/lib/dsa-insights';
 import { recordsSql } from '@/lib/dsa-sql';
 import { difficulties } from '@/lib/study';
 import { Spinner, useStudy } from '../workspace';
 import { Empty, Header } from '../ui';
 import { DsaAnalytics } from './analytics';
+import { CardDialog, CardSession, Cards } from './cards';
 import { LanguageSelect } from './code';
 import { DialogHost, ProblemDialog, type DsaDialog } from './forms';
 import { NumberField, Popover, plural, type Section } from './kit';
@@ -25,17 +26,22 @@ import { Practice } from './practice';
 import { ProblemPage } from './problem';
 import { ProblemList, firstList, type ListState } from './problems';
 import { RevisionQueue, RevisionSession } from './revision';
+import { SheetDialog, SheetList, SheetPage } from './roadmaps';
 import { useDsa } from './store';
+import { TemplateDialog, TemplateList, TemplatePage } from './templates';
 import './dsa.css';
 
-// The last two sit behind "More" in the section bar, so the bar fits a laptop screen.
+// What you use every day sits in the section bar; the rest is behind "More", so the bar fits a laptop screen.
 const tabs: { key: string; name: string; icon: LucideIcon; title: string; about: string; more?: boolean }[] = [
   { key: 'overview', name: 'Overview', icon: LayoutDashboard, title: 'DSA overview', about: 'Your goals for today, what is due and what to work on next.' },
   { key: 'problems', name: 'Problems', icon: CodeXml, title: 'DSA tracker', about: 'Every problem with its solutions, attempts and review dates.' },
+  { key: 'roadmaps', name: 'Roadmaps', icon: MapIcon, title: 'Roadmaps and sheets', about: 'Problem lists to work through in order. Progress comes straight from your tracker.' },
   { key: 'notebook', name: 'Notebook', icon: NotebookPen, title: 'DSA notebook', about: 'Concepts, patterns and write-ups, linked to your problems.' },
   { key: 'patterns', name: 'Patterns', icon: Shapes, title: 'Pattern library', about: 'When to reach for each pattern, how it goes, where it goes wrong, and a template.' },
   { key: 'revision', name: 'Revision', icon: RotateCcw, title: 'Revision', about: 'Solved problems come back on a schedule, so they stay solved.' },
-  { key: 'analytics', name: 'Analytics', icon: ChartNoAxesColumn, title: 'DSA analytics', about: 'How much you practise, how it goes, and which topics need work.' },
+  { key: 'cards', name: 'Flashcards', icon: Layers, title: 'Flashcards', about: 'Short questions that come back on a schedule, so the facts stay at hand.' },
+  { key: 'templates', name: 'Templates', icon: Braces, title: 'Code templates', about: 'Implementations worth having at hand, each one compiled and run before it shipped.', more: true },
+  { key: 'analytics', name: 'Analytics', icon: ChartNoAxesColumn, title: 'DSA analytics', about: 'How much you practise, how it goes, and which topics need work.', more: true },
   { key: 'mistakes', name: 'Mistakes', icon: TriangleAlert, title: 'Mistake notebook', about: 'What went wrong, the right idea, and how to catch it next time.', more: true },
   { key: 'settings', name: 'Settings', icon: Settings2, title: 'DSA settings', about: 'Goals, revision, timed practice and defaults for new entries.', more: true },
 ];
@@ -71,6 +77,14 @@ function Setup({ tried, check }: { tried: boolean; check: () => void }) {
     </section></div>;
 }
 
+// A part of the address that carries a name, such as a deck. A mangled one is read as it stands.
+function readPart(part: string) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
 function Toggle({ on, set, children }: { on: boolean; set: (on: boolean) => void; children: ReactNode }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} />{children}</label>;
 }
@@ -83,8 +97,9 @@ function DsaSettings() {
   const parsed = gaps.split(/[,\s]+/).filter(Boolean).map(Number);
   const valid = parsed.length >= 2 && parsed.length <= 12 && parsed.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 365 && (!i || n > parsed[i - 1]));
   const counts: [string, number][] = [['Problems', Object.keys(dsa.problems).length], ['Attempts', Object.keys(dsa.attempts).length],
-    ['Notes', Object.keys(dsa.notes).length], ['Mistakes', Object.keys(dsa.mistakes).length],
-    ['Your patterns', Object.values(dsa.patterns).filter(record => !record.hidden).length]];
+    ['Notes', Object.keys(dsa.notes).length], ['Mistakes', Object.keys(dsa.mistakes).length], ['Flashcards', Object.keys(dsa.cards).length],
+    ['Your patterns', Object.values(dsa.patterns).filter(record => !record.hidden).length],
+    ['Your templates', Object.values(dsa.templates).filter(record => !record.hidden).length], ['Your lists', Object.keys(dsa.sheets).length]];
   const setGoal = (patch: Partial<Settings['goals']>) => change(d => { Object.assign(editSettings(d).goals, patch); });
   return <div className="pair settings"><div className="stack">
     <section className="card pad stack"><div><h2>Goals</h2><small className="muted">Shown as rings on the DSA overview. 0 switches a goal off.</small></div>
@@ -100,7 +115,7 @@ function DsaSettings() {
         e.preventDefault();
         if (valid && set({ intervals: parsed })) notify('Review gaps saved');
       }}><label>Days between reviews<input value={gaps} inputMode="numeric" maxLength={80} aria-invalid={!valid} onChange={e => setGaps(e.target.value)} /></label>
-        <small className={valid ? 'muted' : 'error'}>{valid ? 'Good moves a problem one step on, Easy two, Hard repeats the step sooner, Forgot starts over. Reviews already scheduled keep their dates.' :
+        <small className={valid ? 'muted' : 'error'}>{valid ? 'Good moves a problem one step on, Easy two, Hard repeats the step sooner, Forgot starts over. Reviews already scheduled keep their dates. Flashcards use the same gaps.' :
           'Enter 2 to 12 whole numbers from 1 to 365, each larger than the one before.'}</small>
         <div className="row"><button className="btn primary" disabled={!valid || parsed.join() === s.intervals.join()}>Save gaps</button>
           <button type="button" className="btn ghost" disabled={s.intervals.join() === defaultIntervals.join()} onClick={() => {
@@ -161,7 +176,8 @@ export default function DsaSection() {
 
   const tab = tabs.find(t => t.key === route[1]) ?? tabs[0];
   const due = dueProblems(dsa, today).length;
-  const badge: Record<string, number> = { problems: Object.keys(dsa.problems).length, revision: due,
+  const cards = dueCards(dsa, today).length;
+  const badge: Record<string, number> = { problems: Object.keys(dsa.problems).length, revision: due, cards,
     notebook: Object.values(dsa.notes).filter(n => !n.trashed).length, mistakes: openMistakes(dsa.mistakes) };
   const close = () => setDialog(undefined);
   const section: Section = {
@@ -177,12 +193,19 @@ export default function DsaSection() {
     },
   };
   const host = dialog?.kind === 'pattern' ? <PatternDialog key={`edit-${dialog.entry ?? dialog.name ?? ''}`} entryKey={dialog.entry} name={dialog.name} close={close} /> :
-    <DialogHost dialog={dialog} close={close} />;
-  // A single problem or pattern, a review session and a practice session are focused pages without the section tabs.
+    dialog?.kind === 'template' ? <TemplateDialog key={`edit-template-${dialog.entry ?? ''}`} entryKey={dialog.entry} close={close} /> :
+      dialog?.kind === 'sheet' ? <SheetDialog key={`edit-sheet-${dialog.id ?? dialog.from ?? ''}`} id={dialog.id} from={dialog.from} close={close} /> :
+        dialog?.kind === 'card' ? <CardDialog key={`edit-card-${dialog.id ?? dialog.preset?.source ?? ''}`} id={dialog.id} preset={dialog.preset} close={close} /> :
+          <DialogHost dialog={dialog} close={close} />;
+  // A single problem, pattern, template or list, and a review, flashcard or practice session, are focused pages without the section tabs.
+  const deck = route[1] === 'cards' && route[3] ? readPart(route[3]) : undefined;
   if (route[1] === 'practice') return <div className="page dsa"><Practice preset={preset} started={() => setPreset(undefined)} open={setDialog} />{host}</div>;
   if (tab.key === 'problems' && route[2] && route[2] !== 'new') return <div className="page dsa"><ProblemPage key={route[2]} id={route[2]} open={setDialog} />{host}</div>;
   if (tab.key === 'patterns' && route[2]) return <div className="page dsa"><PatternPage key={route[2]} id={route[2]} {...section} />{host}</div>;
+  if (tab.key === 'templates' && route[2]) return <div className="page dsa"><TemplatePage key={route[2]} id={route[2]} open={setDialog} />{host}</div>;
+  if (tab.key === 'roadmaps' && route[2]) return <div className="page dsa"><SheetPage key={route[2]} id={route[2]} open={setDialog} browse={section.browse} />{host}</div>;
   if (tab.key === 'revision' && route[2] === 'session') return <div className="page dsa"><RevisionSession key={route[3] ?? 'due'} only={route[3]} open={setDialog} />{host}</div>;
+  if (tab.key === 'cards' && route[2] === 'review') return <div className="page dsa"><CardSession key={deck ?? 'due'} deck={deck} open={setDialog} />{host}</div>;
 
   const some = Object.keys(dsa.problems).length > 0;
   const actions: Record<string, ReactNode> = {
@@ -192,11 +215,15 @@ export default function DsaSection() {
     revision: due > 0 && <a className="btn primary" href="#dsa/revision/session"><CirclePlay />Start review · {due}</a>,
     notebook: <NewNote state={book} setState={setBook} />,
     patterns: <button className="btn primary" onClick={() => setDialog({ kind: 'pattern' })}><Plus />New pattern</button>,
+    templates: <button className="btn primary" onClick={() => setDialog({ kind: 'template' })}><Plus />New template</button>,
+    roadmaps: <button className="btn primary" onClick={() => setDialog({ kind: 'sheet' })}><Plus />New list</button>,
+    cards: <><button className={`btn ${cards ? '' : 'primary'}`} onClick={() => setDialog({ kind: 'card' })}><Plus />New card</button>
+      {cards > 0 && <a className="btn primary" href="#dsa/cards/review"><CirclePlay />Study · {cards}</a>}</>,
     mistakes: <button className="btn primary" onClick={() => setDialog({ kind: 'mistake' })}><Plus />Add mistake</button>,
   };
   const link = ({ key, name, icon: Icon }: (typeof tabs)[number], hide?: () => void) => <a key={key} href={`#dsa/${key}`} className={key === tab.key ? 'selected' : ''}
     aria-current={key === tab.key ? 'page' : undefined} title={name} data-tab={key} onClick={hide}><Icon /><span>{name}</span>
-    {badge[key] > 0 && <small data-alert={key === 'revision'}>{badge[key]}</small>}</a>;
+    {badge[key] > 0 && <small data-alert={key === 'revision' || key === 'cards'}>{badge[key]}</small>}</a>;
   return <div className="page dsa">
     <Header title={tab.title} subtitle={tab.about} actions={actions[tab.key] || undefined} />
     <div className="dsa-tabbar"><nav className="dsa-tabs" aria-label="DSA sections">
@@ -209,8 +236,11 @@ export default function DsaSection() {
     {tab.key === 'overview' && <Overview {...section} />}
     {tab.key === 'problems' && <ProblemList state={list ?? firstList(dsa)} setState={setList} open={setDialog} />}
     {tab.key === 'notebook' && <Notebook state={book} setState={setBook} selected={route[2]} />}
+    {tab.key === 'roadmaps' && <SheetList open={setDialog} browse={section.browse} />}
     {tab.key === 'patterns' && <PatternList open={setDialog} />}
+    {tab.key === 'templates' && <TemplateList />}
     {tab.key === 'revision' && <RevisionQueue />}
+    {tab.key === 'cards' && <Cards open={setDialog} />}
     {tab.key === 'analytics' && <DsaAnalytics browse={section.browse} />}
     {tab.key === 'mistakes' && <Mistakes open={setDialog} />}
     {tab.key === 'settings' && <DsaSettings />}

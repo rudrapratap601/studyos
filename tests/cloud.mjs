@@ -316,6 +316,55 @@ await step('a pattern of your own and a changed goal are each one record', async
   await rows.first().waitFor();
 });
 
+await step('rating a flashcard writes that one card, and a list of your own is one record that progress never touches', async () => {
+  await go('dsa/cards');
+  await page.locator('.offer').first().waitFor();
+  assert.equal(rowsOf('card').length, 0, 'the starter deck is not stored until you add it');
+  let mark = cloud.calls.length;
+  await page.locator('.offer', { hasText: 'DSA essentials' }).locator('button').click();
+  await until(() => rowsOf('card').length === 40, 'the deck in the database');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark).map(call => [call.table, call.method, call.rows.length]), [['records', 'POST', 40]], 'forty cards go up in one request');
+  mark = cloud.calls.length;
+  await page.locator('.page-head a:has-text("Study · 10")').click();
+  await page.locator('.recall').waitFor();
+  await page.keyboard.press('Space');
+  await page.locator('.rate-row').waitFor();
+  await page.keyboard.press('3');
+  await until(() => rowsOf('card').some(row => row.data.revision.history.length === 1), 'the review in the database');
+  await page.waitForTimeout(1500);
+  const rated = rowsOf('card').find(row => row.data.revision.history.length === 1);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`card/${rated.id}`] }]);
+  assert.deepEqual([rated.data.revision.history[0].rating, rated.data.revision.due, rated.data.source], ['Good', dayKey(1), 'starter:hash-map-cost']);
+
+  mark = cloud.calls.length;
+  await go('dsa/roadmaps');
+  assert.equal(rowsOf('sheet').length, 0, 'the built-in lists are not stored per member');
+  await page.locator('.page-head button:has-text("New list")').click();
+  await dialog.locator('label:has-text("List name") input').fill('Week one');
+  await dialog.locator('textarea.sheet-paste').fill('Two Sum\nhttps://leetcode.com/problems/3sum/ Medium');
+  await dialog.locator('button:has-text("Save list")').click();
+  await until(() => rowsOf('sheet').length === 1, 'the list in the database');
+  const list = rowsOf('sheet')[0];
+  assert.deepEqual(list.data.sections, [{ name: '', items: [{ title: 'Two Sum', url: '', difficulty: '' }, { title: '3sum', url: 'https://leetcode.com/problems/3sum/', difficulty: 'Medium' }] }]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`sheet/${list.id}`] }]);
+  assert.equal(await page.locator('.sheet-row', { hasText: 'Two Sum' }).getAttribute('data-done'), 'true', 'the old problem counts, found by its name');
+
+  // Ticking an item writes the problem and the settings (the list is now followed). The list itself is not written again.
+  mark = cloud.calls.length;
+  await page.locator('.sheet-row', { hasText: '3sum' }).locator('.tick').click();
+  await until(() => rowsOf('problem').some(row => row.data.title === '3sum' && row.data.status === 'Solved'), 'the ticked problem in the database');
+  await page.waitForTimeout(1500);
+  const ticked = rowsOf('problem').find(row => row.data.title === '3sum');
+  assert.deepEqual(writes(mark).filter(call => call.table === 'records').flatMap(call => call.rows).sort(), [`problem/${ticked.id}`, 'setting/main']);
+  assert.deepEqual([ticked.data.sheet, ticked.data.difficulty, ticked.data.platform, ticked.data.revision.on], ['Week one', 'Medium', 'LeetCode', true]);
+  assert.deepEqual(cloud.records.get('setting/main').data.following, [list.id]);
+  assert.equal(cloud.records.get(`sheet/${list.id}`).updated_at, list.updated_at, 'progress is read from the tracker, not stored in the list');
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
 await step('a failed save is shown, retried, and blocks signing out until it is through', async () => {
   cloud.fail = true;
   await rows.filter({ hasText: 'Graph Valid Tree' }).locator('.dp-star').click();

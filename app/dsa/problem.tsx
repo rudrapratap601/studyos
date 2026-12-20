@@ -18,11 +18,12 @@ import { Confirm, Empty, IconButton, Meter } from '../ui';
 import { CodeView } from './code';
 import type { DsaDialog } from './forms';
 import { Confidence, StatusPill, Steps, dueLabel, fmtDay, plural, spent } from './kit';
+import { ProblemMentor } from './mentor';
 import { elapsed, useElapsed, useStopwatch } from './stopwatch';
 import { useDsa } from './store';
 
 type Open = (dialog: DsaDialog) => void;
-const tabs = ['Overview', 'Solutions', 'Attempts', 'Mistakes', 'Notes'] as const;
+const tabs = ['Overview', 'Solutions', 'Attempts', 'Mistakes', 'Notes', 'Mentor'] as const;
 const fence: Record<string, string> = { 'C++': 'cpp', Java: 'java', Python: 'python', JavaScript: 'javascript', TypeScript: 'typescript', C: 'c', 'C#': 'csharp',
   Go: 'go', Rust: 'rust', Kotlin: 'kotlin', Swift: 'swift', SQL: 'sql' };
 
@@ -105,7 +106,7 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
   const notes = Object.values(dsa.notes).filter(n => !n.trashed && n.problems.includes(id)).sort((a, b) => b.updated - a.updated);
   const { course, lesson } = locate(data, p.lesson);
   const insight = attempts.find(a => a.insight.trim());
-  const counts = { Overview: 0, Solutions: p.solutions.length, Attempts: attempts.length, Mistakes: mistakes.length, Notes: notes.length };
+  const counts = { Overview: 0, Solutions: p.solutions.length, Attempts: attempts.length, Mistakes: mistakes.length, Notes: notes.length, Mentor: 0 };
   // Solutions stay folded while the problem is waiting to be solved again.
   const guarded = (isDue(p, today) || p.status === 'Needs Revision' || p.status === 'Stuck' || p.status === 'Attempting') && !peek;
   const goals: [string, number, number][] = [
@@ -215,6 +216,8 @@ export function ProblemPage({ id, open }: { id: string; open: Open }) {
             <span className="grow min-w-0"><b className="cut block">{n.title}</b><small className="muted">{n.type} · updated {format(n.updated, 'MMM d')}</small></span><ArrowUpRight /></a>)}
           {!notes.length && <Empty icon={FileText} title="No notes yet" text="A write-up in your own words is the best revision material you can have." />}
         </section>}
+
+        {tab === 'Mentor' && <ProblemMentor p={p} attempts={attempts} open={open} />}
       </div>
 
       <aside className="stack">

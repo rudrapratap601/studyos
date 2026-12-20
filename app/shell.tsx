@@ -68,6 +68,8 @@ function CommandMenu() {
     ...(['Problems', 'Roadmaps', 'Notebook', 'Patterns', 'Templates', 'Revision', 'Analytics', 'Mistakes'] as const).map(name => ({ name: `DSA ${name.toLowerCase()}`,
       icon: CodeXml, type: 'Page', key: name === 'Roadmaps' ? 'sheets lists' : name === 'Templates' ? 'code snippets' : '', run: () => go(`dsa/${name.toLowerCase()}`) })),
     { name: 'DSA flashcards', icon: Layers, type: 'Page', key: 'cards decks', run: () => go('dsa/cards') },
+    { name: 'DSA mentor', icon: CodeXml, type: 'Page', key: 'ai coach ask hints', run: () => go('dsa/mentor') },
+    { name: 'DSA achievements', icon: CodeXml, type: 'Page', key: 'awards badges milestones', run: () => go('dsa/awards') },
     ...data.courses.map(c => ({ name: c.name, icon: BookOpen, type: 'Course', run: () => go(`learn/${c.id}`) })),
     ...data.courses.flatMap(c => c.lessons.map(l => ({ name: l.title, icon: Play, type: 'Lecture', run: () => go(`learn/${c.id}/${l.id}`) }))),
     ...data.courses.flatMap(c => c.lessons.flatMap(l => l.chapters.map(ch => ({ name: ch.title, icon: ListTree, type: `Topic · ${stamp(ch.start)}`,

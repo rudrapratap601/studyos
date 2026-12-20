@@ -910,6 +910,135 @@ await step('flashcards come back on a schedule, bring a forgotten card round aga
   assert.deepEqual([await stat('Due now'), await stat('Reviewed today')], ['12', '5']);
 });
 
+await step('achievements are worked out from the records, and a new level is announced once and kept', async () => {
+  await go('dsa/awards');
+  const list = page.locator('.award');
+  await list.first().waitFor();
+  assert.equal(await list.count(), 16);
+  assert.match(await page.locator('.award-count').innerText(), /\d+\s*of 77 across 16 achievements/);
+  const award = name => list.filter({ has: page.locator('h2', { hasText: new RegExp(`^${name}$`) }) });
+  assert.equal(await award('Problem solver').getAttribute('data-reached'), 'true');
+  assert.match(await award('Problem solver').innerText(), /Level 2 at 10[\s\S]*already yours when achievements arrived/, 'what was there on the first look is recorded without a date');
+  // Nineteen flashcard reviews so far: the twentieth reaches the first level of "Card sharp".
+  assert.match(await award('Card sharp').innerText(), /19\s*Level 1 at 20[\s\S]*Not reached yet/);
+  await go('dsa/cards/review');
+  await page.locator('.recall').waitFor();
+  await page.keyboard.press('Space');
+  await page.locator('.rate-row').waitFor();
+  await page.keyboard.press('3');
+  await page.locator('.award-toast').waitFor();
+  assert.match(await page.locator('.award-toast').innerText(), /Achievement reached\s*Card sharp · level 1/);
+  await go('dsa/awards');
+  assert.match(await award('Card sharp').innerText(), /20\s*Level 2 at 100[\s\S]*Level 1 reached /);
+  assert.equal(await award('Card sharp').locator('.award-pips i[data-on="true"]').count(), 1);
+  await page.waitForTimeout(600);
+  await page.reload({ waitUntil: 'networkidle' });
+  await list.first().waitFor();
+  assert.match(await award('Card sharp').innerText(), /Level 1 reached /, 'the level and its date are saved');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('.award-toast').count(), 0, 'and it is not announced again');
+});
+
+await step('the mentor gives hints, reviews a solution, answers and coaches, and sends only what it says it sends', async () => {
+  // The model is replaced by canned answers, so this checks the screens and what leaves the browser, not the model.
+  const sent = [];
+  const answers = {
+    hints: { hints: ['What do you need to remember about the numbers you have passed?', 'A hash map from value to index.', 'Scan once; look up the complement before inserting. O(n) time and space.'] },
+    review: { verdict: 'bug', summary: 'It reads one element past the end.', time: 'O(n)', space: 'O(n)', issues: ['i <= n reads a[n] for the input [1]'],
+      improvements: ['Look up before inserting'], tests: ['Two equal numbers that add up to the target'] },
+    ask: { answer: 'Sorting moves the values, so the original indices are lost.\n```cpp\nvector<pair<int, int>> byValue;\n```\nKeep each index next to its value.' },
+    coach: { summary: 'You have reviews waiting.', focus: [{ title: 'Reviews', why: 'Flashcards are due today', steps: ['Clear the due cards first'] },
+      { title: 'Two Pointers', why: 'Mastery 15 of 100', steps: ['Finish Trapping Rain Water', 'Add two easier problems'] }], habit: 'Log every attempt.' },
+  };
+  await page.route('**/api/study', async route => {
+    const body = route.request().postDataJSON();
+    if (body?.action !== 'mentor') return route.continue();
+    sent.push(body);
+    if (body.text.includes('quota')) return route.fulfill({ status: 503, json: { message: 'Free AI is unavailable or its quota is exhausted. No paid fallback was used.' } });
+    return route.fulfill({ json: answers[body.mode] });
+  });
+  await go('dsa/problems');
+  await page.locator('.dp-name a:has-text("Two Sum")').click();
+  await page.locator('.dp-tabs button:has-text("Mentor")').click();
+  if (await page.locator('.empty h3:has-text("The mentor is off")').count()) {
+    // No AI keys on this machine: the tab says so and offers nothing to press.
+    assert.equal(await page.locator('.mentor-block').count(), 0);
+    await go('dsa/mentor');
+    await page.locator('.empty h3:has-text("The mentor is off")').waitFor();
+    await page.unroute('**/api/study');
+    return;
+  }
+  const block = title => page.locator('.mentor-block', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+  await block('Hints').locator('button:has-text("Give me hints")').click();
+  await page.locator('.mentor-hints li').first().waitFor();
+  assert.equal(await page.locator('.mentor-hints li').count(), 1, 'one hint at a time');
+  await page.locator('button:has-text("Show hint 2")').click();
+  await page.locator('button:has-text("Show hint 3")').click();
+  assert.deepEqual(await page.locator('.mentor-hints p').allInnerTexts(), answers.hints.hints);
+  assert.equal(await page.locator('button:has-text("Show hint")').count(), 0);
+  assert.equal(sent[0].mode, 'hints');
+  assert.match(sent[0].text, /^Problem: Two Sum \(LeetCode 1\)\nDifficulty: Easy\nLink: https:\/\/leetcode\.com\/problems\/two-sum\/\nTopics: Arrays, Hash/);
+  assert.doesNotMatch(sent[0].text, /unordered_map|Hash map lookup/, 'hints are asked for without your code or the pattern');
+  await block('Hints').locator('button:has-text("Log the attempt as helped")').click();
+  assert.equal(await dialog.locator('label:has-text("Help used") select').inputValue(), 'Discussion');
+  await dialog.locator('button:has-text("Cancel")').click();
+
+  await block('Review a solution').locator('select[aria-label="Solution to review"]').selectOption({ label: 'One pass with a hash map' });
+  await block('Review a solution').locator('button:has-text("Review it")').click();
+  await page.locator('.mentor-result .pill:has-text("Has a bug")').waitFor();
+  assert.deepEqual([sent[1].mode, sent.length], ['review', 2]);
+  assert.match(sent[1].text, /Language: C\+\+[\s\S]*The learner's code:\n[\s\S]*unordered_map<int, int> seen;/);
+  assert.doesNotMatch(sent[1].text, /Check every pair|for \(int j = i \+ 1/, 'only the solution you picked is sent');
+  assert.match(await block('Review a solution').innerText(), /Time O\(n\) · Space O\(n\)[\s\S]*It reads one element past the end\.[\s\S]*Look up before inserting[\s\S]*Two equal numbers/);
+  await block('Review a solution').locator('button:has-text("Save as a mistake")').click();
+  assert.equal(await dialog.locator('label:has-text("What went wrong") input').inputValue(), 'i <= n reads a[n] for the input [1]');
+  await dialog.locator('button:has-text("Save mistake")').click();
+  await page.locator('.toast:has-text("Mistake saved")').waitFor();
+
+  const ask = block('Ask about this problem');
+  await ask.locator('textarea').fill('Why does sorting first fail?');
+  await ask.locator('button:has-text("Ask")').click();
+  await ask.locator('.mentor-answer .code-view').waitFor();
+  assert.match(sent[2].text, /^Question: Why does sorting first fail\?\n\nThe learner writes C\+\+\.\n\nThe question is about this problem\.\nProblem: Two Sum/);
+  assert.match(await ask.locator('.mentor-answer').innerText(), /original indices are lost\.[\s\S]*vector<pair<int, int>> byValue;[\s\S]*Keep each index next to its value\./);
+  await ask.locator('button:has-text("Save to my notebook")').click();
+  await page.locator('.toast:has-text("Saved to your DSA notebook")').waitFor();
+  // Leaving the problem and coming back shows the same answers without asking again.
+  await go('dsa/problems');
+  await page.locator('.dp-name a:has-text("Two Sum")').click();
+  await page.locator('.dp-tabs button:has-text("Mentor")').click();
+  assert.equal(await page.locator('.mentor-hints li').count(), 3);
+  assert.equal(sent.length, 3);
+
+  await go('dsa/mentor');
+  await page.locator('.mentor-layout').waitFor();
+  await page.locator('.mentor-block details summary').click();
+  const outgoing = await page.locator('.mentor-outgoing').textContent();
+  assert.match(outgoing, /Problems tracked: \d+\. Where they stand now: [\s\S]*Topics \(mastery out of 100[\s\S]*Following the list "/);
+  assert.doesNotMatch(outgoing, /unordered_map|Insert after the lookup|Trapping Rain Water|Used hi = mid/, 'numbers only: no code, notes, mistakes or problem names');
+  await page.locator('button:has-text("Look at my records")').click();
+  await page.locator('.coach-focus > li').first().waitFor();
+  assert.equal(sent[3].mode, 'coach');
+  assert.equal(sent[3].text.trim(), outgoing.trim(), 'exactly what the page showed is what was sent');
+  assert.deepEqual(await page.locator('.coach-focus > li > b').allInnerTexts(), ['Reviews', 'Two Pointers']);
+  assert.equal(await page.locator('.coach-focus ul li').count(), 3);
+  await block('Coach me for this week').locator('button:has-text("Save to my notebook")').click();
+  await page.locator('.toast:has-text("Saved to your DSA notebook")').waitFor();
+  const anything = block('Ask anything');
+  const logged = errors.length;
+  await anything.locator('textarea').fill('Is the free quota used up?');
+  await anything.locator('button:has-text("Ask")').click();
+  await anything.locator('.error:has-text("quota is exhausted")').waitFor();
+  assert.equal(await anything.locator('.mentor-result').count(), 0, 'a failed request leaves nothing behind');
+  // The browser logs the refused request that this step provokes on purpose.
+  for (let i = errors.length - 1; i >= logged; i--) if (/status of 503/.test(errors[i])) errors.splice(i, 1);
+  await page.unroute('**/api/study');
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('plan for the week of');
+  await page.locator('.command-list button:has-text("Plan for the week of")').waitFor();
+  await page.keyboard.press('Escape');
+});
+
 await step('resources are saved and searchable', async () => {
   await go('resources');
   await page.locator('button:has-text("Add resource")').click();

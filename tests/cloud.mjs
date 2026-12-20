@@ -203,6 +203,10 @@ await step('after the update, old problems move over once, with what is known an
   assert.match(await page.locator('.code-view pre').innerText(), /unordered_map<int, int> seen;/);
   await page.locator('.dp-tabs button:has-text("Attempts")').click();
   assert.match(await page.locator('.notice').innerText(), /without a recorded attempt[\s\S]*old tracker/);
+  // The one solved problem reaches the first achievement level, which is noted in the settings record.
+  await until(() => cloud.records.get('setting/main').data.awards?.solved?.length === 1, 'the first achievement in the settings record');
+  assert.deepEqual(cloud.records.get('setting/main').data.awards, { solved: [today] });
+  assert.equal(cloud.records.size, 4, 'in the same record, not a new one');
 });
 
 let added = '';

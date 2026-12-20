@@ -158,6 +158,8 @@ export const settingsSchema = z.object({
   limits: limitsSchema.default(() => ({ Easy: 15, Medium: 25, Hard: 40 })),
   // The roadmaps and sheets you are working through, by key, most recently followed first.
   following: z.array(key).max(30).default(() => []),
+  // Achievement levels reached, as the day each was first seen ('' when it predates the record): { solved: ['', '2026-12-20'] }.
+  awards: z.record(z.string().regex(/^[a-z]{2,20}$/), z.array(day).max(12)).default(() => ({})),
 });
 
 export type Status = (typeof dsaStatuses)[number];

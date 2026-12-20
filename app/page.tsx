@@ -65,7 +65,7 @@ const features: { icon: LucideIcon; title: string; points: string[] }[] = [
     'DSA tracker with saved views, filters and the columns you choose', 'Several solutions per problem, and every attempt kept and timed',
     'A 16-stage roadmap, Blind 75, and any sheet you paste in', 'Spaced revision that hides the solution until you ask',
     'Flashcards on the same schedule, with a ready-made deck', 'Patterns and code templates, compiled and run before they ship',
-    'Practice sessions by mode, timed if you like, with daily goals', 'Mistake and DSA notebooks; quizzes you write or generate with AI',
+    'Practice sessions, daily goals, and achievements that arrive on their own', 'Mistake and DSA notebooks; quizzes you write or generate with AI',
   ] },
   { icon: ChartNoAxesCombined, title: 'Progress you can see', points: [
     'Dashboard with Continue learning and today’s tasks', 'A timeline of today’s schedule',
@@ -74,6 +74,7 @@ const features: { icon: LucideIcon; title: string; points: string[] }[] = [
   ] },
   { icon: Sparkles, title: 'Free AI help', points: [
     'A five-question quiz from any note or pasted text', 'Plan settings from a goal written in plain English',
+    'A DSA mentor: hints without the answer, solution reviews, a plan for the week',
     'Answer positions shuffled so they give nothing away', 'Only the text you choose is sent',
     'No paid fallback: it pauses when the free limit is reached',
   ] },

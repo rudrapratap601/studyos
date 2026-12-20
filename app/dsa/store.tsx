@@ -116,7 +116,13 @@ export function DsaProvider({ children }: { children: ReactNode }) {
   const [fault, setFault] = useState('');
   const [skipped, setSkipped] = useState(0);
   const [woken, wake] = useState(0);
-  const box = useRef({ current: first, saved: first, phase: 'loading' as Phase, saving: false, loading: false, closed: false, failures: 0, signature: '', timer: 0 });
+  // `missed`: the tab was looked at again while a change of its own was still on its way out, so the look for changes made elsewhere
+  // was put off. Until that look has happened the records may be behind, and nothing is derived from them for the planner.
+  // `checking`: a look for such changes is under way.
+  const box = useRef({ current: first, saved: first, phase: 'loading' as Phase, saving: false, loading: false, closed: false, failures: 0, signature: '', timer: 0,
+    missed: false, checking: false });
+  const behind = () => box.current.missed || box.current.loading || box.current.checking;
+  const catchUp = useRef(() => {});
   const latest = useRef({ legacy: data.problems, today, tasks: data.tasks });
   latest.current = { legacy: data.problems, today, tasks: data.tasks };
 
@@ -132,8 +138,9 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       await store.push(upserts, deletes);
       b.saved = target;
       b.failures = 0;
-      if (store.probe) b.signature = await store.probe().catch(() => '');
       if (b.current === target) setSync(idle);
+      // The fingerprint is taken afresh, unless a look for other devices' changes was put off: that look takes its own.
+      if (!b.missed && store.probe) b.signature = await store.probe().catch(() => '');
     } catch {
       b.failures++;
       setSync('Retry');
@@ -141,6 +148,8 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       b.saving = false;
       // Changes made while saving go out next; after a failure the wait grows up to a minute.
       if (!b.closed && b.current !== b.saved) b.timer = window.setTimeout(save, b.failures ? Math.min(60000, 4000 * 2 ** (b.failures - 1)) : 300);
+      // With everything written, the look that was put off happens now.
+      else if (!b.closed && b.missed) catchUp.current();
     }
   }, [store, idle]);
 
@@ -173,11 +182,14 @@ export function DsaProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async (initial: boolean) => {
     const b = box.current;
     const busy = () => !initial && (b.saving || b.current !== b.saved);
-    if (b.loading || busy()) return;
+    if (b.loading) return;
+    // A change of this tab's own is on its way out: what was read could not be merged with it, so the look happens again once it is written.
+    if (busy()) return void (b.missed = true);
     b.loading = true;
     try {
       const rows = await store.load();
-      if (b.closed || busy()) return;
+      if (b.closed) return;
+      if (busy()) return void (b.missed = true);
       const loaded = fromRows(rows);
       let next = loaded.dsa;
       let lost = 0;
@@ -204,6 +216,8 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       if (store.probe) b.signature = await store.probe().catch(() => '');
       if (next !== loaded.dsa) void flush();
       else setSync(idle);
+      // The planner blocks are worked out again now that the look is over.
+      wake(n => n + 1);
     } catch (error) {
       // A failed background refresh keeps the records already on screen.
       if (b.closed || (!initial && b.phase === 'ready')) return;
@@ -214,6 +228,10 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       b.loading = false;
     }
   }, [store, db, space, flush, idle]);
+  catchUp.current = () => {
+    box.current.missed = false;
+    void load(false);
+  };
 
   useEffect(() => {
     const b = box.current;
@@ -223,9 +241,14 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return void flush();
       wake(n => n + 1);
       if (b.phase === 'error') return void load(true);
-      if (b.phase !== 'ready' || !store.probe || b.saving || b.loading || b.current !== b.saved) return;
+      if (b.phase !== 'ready' || !store.probe || b.loading || b.checking) return;
+      if (b.saving || b.current !== b.saved) return void (b.missed = true);
       // Another device or tab may have written since the last look.
-      store.probe().then(signature => signature !== b.signature ? load(false) : undefined).catch(() => {});
+      b.checking = true;
+      store.probe().then(signature => signature !== b.signature ? load(false) : undefined).catch(() => {}).finally(() => {
+        b.checking = false;
+        wake(n => n + 1);
+      });
     };
     const protect = (event: BeforeUnloadEvent) => {
       if (b.current === b.saved) return;
@@ -256,12 +279,13 @@ export function DsaProvider({ children }: { children: ReactNode }) {
   // picks up the latest saved workspace: another tab or device may have written the same blocks already.
   const settings = settingsOf(dsa);
   useEffect(() => {
-    if (phase !== 'ready' || document.hidden) return;
+    // While a look for other devices' changes is under way or owed, the records may be behind: nothing is written from them.
+    if (phase !== 'ready' || document.hidden || behind()) return;
     const problems = Object.values(dsa.problems);
     if (!syncPlanner(data.tasks, problems, today, settings)) return;
     let stale = false;
     void pull().then(() => {
-      if (stale) return;
+      if (stale || behind()) return;
       const tasks = syncPlanner(latest.current.tasks, problems, today, settings);
       if (tasks) changeWorkspace(d => { d.tasks = tasks; });
     });

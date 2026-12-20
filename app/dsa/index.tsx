@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import {
   Braces, ChartNoAxesColumn, Check, ChevronDown, CirclePlay, CloudAlert, CodeXml, Copy, Database, Ellipsis, ExternalLink, Layers, LayoutDashboard, Map as MapIcon,
-  NotebookPen, Plus, RotateCcw, Settings2, Shapes, TriangleAlert, type LucideIcon,
+  NotebookPen, Plus, RotateCcw, Settings2, Shapes, Sparkles, TriangleAlert, Trophy, type LucideIcon,
 } from 'lucide-react';
 import { defaultIntervals, dueCards, dueProblems, editSettings, emptyFilter, settingsOf, type Settings } from '@/lib/dsa';
 import type { PracticeOptions } from '@/lib/dsa-insights';
@@ -14,10 +14,12 @@ import { difficulties } from '@/lib/study';
 import { Spinner, useStudy } from '../workspace';
 import { Empty, Header } from '../ui';
 import { DsaAnalytics } from './analytics';
+import { AwardWatch, Awards } from './awards';
 import { CardDialog, CardSession, Cards } from './cards';
 import { LanguageSelect } from './code';
 import { DialogHost, ProblemDialog, type DsaDialog } from './forms';
 import { NumberField, Popover, plural, type Section } from './kit';
+import { MentorPage } from './mentor';
 import { Mistakes, openMistakes } from './mistakes';
 import { NewNote, Notebook, type BookState } from './notebook';
 import { Overview } from './overview';
@@ -41,7 +43,9 @@ const tabs: { key: string; name: string; icon: LucideIcon; title: string; about:
   { key: 'revision', name: 'Revision', icon: RotateCcw, title: 'Revision', about: 'Solved problems come back on a schedule, so they stay solved.' },
   { key: 'cards', name: 'Flashcards', icon: Layers, title: 'Flashcards', about: 'Short questions that come back on a schedule, so the facts stay at hand.' },
   { key: 'templates', name: 'Templates', icon: Braces, title: 'Code templates', about: 'Implementations worth having at hand, each one compiled and run before it shipped.', more: true },
+  { key: 'mentor', name: 'Mentor', icon: Sparkles, title: 'Mentor', about: 'A second opinion on what to work on this week, and answers when something does not make sense.', more: true },
   { key: 'analytics', name: 'Analytics', icon: ChartNoAxesColumn, title: 'DSA analytics', about: 'How much you practise, how it goes, and which topics need work.', more: true },
+  { key: 'awards', name: 'Achievements', icon: Trophy, title: 'Achievements', about: 'Milestones worked out from your records. There is nothing to claim: they arrive as you practise.', more: true },
   { key: 'mistakes', name: 'Mistakes', icon: TriangleAlert, title: 'Mistake notebook', about: 'What went wrong, the right idea, and how to catch it next time.', more: true },
   { key: 'settings', name: 'Settings', icon: Settings2, title: 'DSA settings', about: 'Goals, revision, timed practice and defaults for new entries.', more: true },
 ];
@@ -192,11 +196,13 @@ export default function DsaSection() {
       go('dsa/problems');
     },
   };
-  const host = dialog?.kind === 'pattern' ? <PatternDialog key={`edit-${dialog.entry ?? dialog.name ?? ''}`} entryKey={dialog.entry} name={dialog.name} close={close} /> :
+  const editor = dialog?.kind === 'pattern' ? <PatternDialog key={`edit-${dialog.entry ?? dialog.name ?? ''}`} entryKey={dialog.entry} name={dialog.name} close={close} /> :
     dialog?.kind === 'template' ? <TemplateDialog key={`edit-template-${dialog.entry ?? ''}`} entryKey={dialog.entry} close={close} /> :
       dialog?.kind === 'sheet' ? <SheetDialog key={`edit-sheet-${dialog.id ?? dialog.from ?? ''}`} id={dialog.id} from={dialog.from} close={close} /> :
         dialog?.kind === 'card' ? <CardDialog key={`edit-card-${dialog.id ?? dialog.preset?.source ?? ''}`} id={dialog.id} preset={dialog.preset} close={close} /> :
           <DialogHost dialog={dialog} close={close} />;
+  // Every DSA screen carries the open dialog, and the watcher that notices a newly reached achievement.
+  const host = <>{editor}<AwardWatch /></>;
   // A single problem, pattern, template or list, and a review, flashcard or practice session, are focused pages without the section tabs.
   const deck = route[1] === 'cards' && route[3] ? readPart(route[3]) : undefined;
   if (route[1] === 'practice') return <div className="page dsa"><Practice preset={preset} started={() => setPreset(undefined)} open={setDialog} />{host}</div>;
@@ -242,6 +248,8 @@ export default function DsaSection() {
     {tab.key === 'revision' && <RevisionQueue />}
     {tab.key === 'cards' && <Cards open={setDialog} />}
     {tab.key === 'analytics' && <DsaAnalytics browse={section.browse} />}
+    {tab.key === 'mentor' && <MentorPage />}
+    {tab.key === 'awards' && <Awards />}
     {tab.key === 'mistakes' && <Mistakes open={setDialog} />}
     {tab.key === 'settings' && <DsaSettings />}
     {tab.key === 'problems' && route[2] === 'new' && !dialog ? <ProblemDialog close={() => go('dsa/problems')} /> : host}

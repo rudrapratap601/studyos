@@ -74,7 +74,6 @@ const features: { icon: LucideIcon; title: string; points: string[] }[] = [
   ] },
   { icon: Sparkles, title: 'Free AI help', points: [
     'A five-question quiz from any note or pasted text', 'Plan settings from a goal written in plain English',
-    'A DSA mentor: hints without the answer, solution reviews, a plan for the week',
     'Answer positions shuffled so they give nothing away', 'Only the text you choose is sent',
     'No paid fallback: it pauses when the free limit is reached',
   ] },

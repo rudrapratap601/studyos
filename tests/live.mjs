@@ -3,7 +3,7 @@
 //   $env:NEXT_PUBLIC_SUPABASE_URL=' '; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' '; npm run build
 //   $env:NEXT_PUBLIC_SUPABASE_URL=' '; $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' '; npx next start --port 3250
 // Then: $env:BASE_URL='http://127.0.0.1:3250'; npm run test:live
-// Uses a little of the free YouTube quota (about 30 units) and Cloudflare AI allowance (eight short generations).
+// Uses a little of the free YouTube quota (about 30 units) and Cloudflare AI allowance (four short generations).
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -125,38 +125,6 @@ await step('AI turns a goal into plan settings', async () => {
   assert.ok(body.days >= 27 && body.days <= 29, `${body.days} days, expected about 28 (4 weeks)`);
   assert.equal(body.revision, 3, 'three revision days');
   return `${body.minutes} min/day · days ${body.weekdays.join(',')} · ${body.days} days · ${body.revision} revision · "${body.reason}"`;
-});
-
-const mentorProblem = 'Problem: Two Sum (LeetCode 1)\nDifficulty: Easy\nLink: https://leetcode.com/problems/two-sum/\nTopics: Arrays, Hashing';
-await step('AI mentor gives three hints and no code', async () => {
-  const { status, body } = await call({ action: 'mentor', mode: 'hints', text: `${mentorProblem}\n\nWhere they got stuck:\nSorting loses the original indices.` });
-  assert.equal(status, 200, body.message);
-  assert.equal(body.hints.length, 3);
-  assert.ok(body.hints.every(hint => hint.length > 10 && !/[{};]\s*$|unordered_map<|for \(/.test(hint)), 'hints are prose, not code');
-  assert.match(body.hints.join(' '), /hash/i, 'the later hints name the technique');
-  return body.hints.map(hint => `"${hint}"`).join(' → ');
-});
-
-await step('AI mentor finds the planted bug in a solution', async () => {
-  const code = 'vector<int> twoSum(vector<int>& nums, int target) {\n    unordered_map<int, int> seen;\n    for (int i = 0; i <= nums.size(); i++) {\n' +
-    '        auto match = seen.find(target - nums[i]);\n        if (match != seen.end()) return {match->second, i};\n        seen[nums[i]] = i;\n    }\n    return {};\n}';
-  const { status, body } = await call({ action: 'mentor', mode: 'review', text: `${mentorProblem}\n\nLanguage: C++\n\nThe learner's code:\n${code}` });
-  assert.equal(status, 200, body.message);
-  assert.equal(body.verdict, 'bug', `verdict ${body.verdict}: ${body.summary}`);
-  assert.match([body.summary, ...body.issues].join(' '), /bound|size\(\)|<=|past the end|out of range/i, 'it points at the loop that runs one step too far');
-  return `${body.verdict} · ${body.time} · "${body.issues[0] ?? body.summary}"`;
-});
-
-await step('AI mentor answers a question and coaches from numbers alone', async () => {
-  const asked = await call({ action: 'mentor', mode: 'ask', text: 'Question: What does a binary heap push cost, and why?\n\nThe learner writes C++.' });
-  assert.equal(asked.status, 200, asked.body.message);
-  assert.match(asked.body.answer, /log/i);
-  const coached = await call({ action: 'mentor', mode: 'coach', text: 'Today is 2026-12-20.\nProblems tracked: 9. Where they stand now: 2 Unattempted, 2 Stuck, 2 Needs Revision, 2 Solved, 1 Mastered.\n' +
-    'Waiting today: 2 problem reviews due, 5 flashcards due, 2 problems started but not finished.\nTopics (mastery out of 100, solved of tracked, share of attempts solved):\n- Arrays: 49, 2/4, 67%\n- Two Pointers: 15, 0/1, 0%\n' +
-    'Open mistakes by type: Off-by-one 2.\nNot following a roadmap or sheet.' });
-  assert.equal(coached.status, 200, coached.body.message);
-  assert.ok(coached.body.summary && coached.body.focus.length >= 1 && coached.body.focus.every(item => item.title && item.steps.length >= 1), 'a summary and focus items with steps');
-  return `answer of ${asked.body.answer.length} characters · focus: ${coached.body.focus.map(item => item.title).join(', ')}`;
 });
 
 await step('requests from other sites or without JSON are refused', async () => {

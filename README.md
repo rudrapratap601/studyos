@@ -9,7 +9,7 @@
 
 A private learning workspace for AI/ML, DSA and software development. It turns YouTube playlists and individual videos into trackable courses, with a distraction-reduced classroom, timestamped Markdown notes, a study planner, a DSA problem tracker, a resource library, quizzes and analytics.
 
-Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (login + database), **YouTube Data API** (playlist import) and, optionally, **Cloudflare Workers AI Free** (quiz generation, plan suggestions and the DSA mentor). No paid fallback exists anywhere in the code.
+Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (login + database), **YouTube Data API** (playlist import) and, optionally, **Cloudflare Workers AI Free** (quiz generation and plan suggestions). No paid fallback exists anywhere in the code.
 
 ## Features
 
@@ -21,7 +21,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
 | Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |
 | Planner | Manual tasks with calendar (month/week, drag to move, topic ranges for split videos), plus an automatic planner that schedules topics or splits long lectures across days, packs around your existing tasks, spreads work evenly to a deadline and reserves revision days |
-| DSA | Overview with daily and weekly goals and suggestions worked out from your own records; problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a pattern library of 25 patterns (when to use each, steps, pitfalls and a C++ template that is compiled and run by the tests), which you can edit and extend; 28 code templates (Fenwick and segment trees, trie, LCA, KMP, sieve and more), compiled and run the same way, plus your own in any language; a 16-stage roadmap of 117 problems, Blind 75, and any sheet you paste in, all reading their progress from the tracker; flashcards on the same revision ladder, with a 40-card starter deck and cards made from your patterns, mistakes and problems; practice sessions by mode (random, weak topics, unfinished, without help, one topic or pattern), optionally against the clock and with tags hidden; analytics with mastery by topic and pattern; an AI mentor that gives three hints without code, reviews a solution you saved, answers questions and suggests a plan for the week from your numbers; 16 achievements with 77 levels, worked out from the records; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
+| DSA | Overview with daily and weekly goals and suggestions worked out from your own records; problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a pattern library of 25 patterns (when to use each, steps, pitfalls and a C++ template that is compiled and run by the tests), which you can edit and extend; 28 code templates (Fenwick and segment trees, trie, LCA, KMP, sieve and more), compiled and run the same way, plus your own in any language; a 16-stage roadmap of 117 problems, Blind 75, and any sheet you paste in, all reading their progress from the tracker; flashcards on the same revision ladder, with a 40-card starter deck and cards made from your patterns, mistakes and problems; practice sessions by mode (random, weak topics, unfinished, without help, one topic or pattern), optionally against the clock and with tags hidden; analytics with mastery by topic and pattern; 16 achievements with 77 levels, worked out from the records; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
 | Quizzes | Manual or AI-generated multiple-choice quizzes with scores and explanations |
 | Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
@@ -75,13 +75,13 @@ Free-tier notes: 500 MB database (StudyOS stores one compact JSON document per m
 
 To move local data to the cloud: Settings → Export backup in local mode, then sign in to the cloud version → Settings → Import JSON.
 
-### 3. Cloudflare Workers AI — optional AI quizzes, plan suggestions and the DSA mentor
+### 3. Cloudflare Workers AI — optional AI quizzes and plan suggestions
 
 1. Create a free Cloudflare account and stay on the **Workers Free** plan. On that plan, requests simply fail once the daily free allocation (10,000 neurons) is used. Do not add the Workers Paid plan if you want a hard ₹0 limit.
 2. Dashboard → AI → Workers AI → Use REST API → create a Workers AI API token, and copy your Account ID.
 3. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN`.
 
-The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; one quiz uses very roughly 400 neurons, so about 20 generations a day fit in the free allocation. Only the note text or prompt you choose is sent. The DSA mentor sends the problem's name, link, topics and your notes on it, with what you tried, the solution you pick or your question; its weekly advice is asked for with numbers only (the page shows the exact text before it goes). Nothing is sent until you press a button. AI output is a suggestion; check answers before saving. If the free quota is exhausted, AI buttons show a message and everything else keeps working.
+The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; one quiz uses very roughly 400 neurons, so about 20 generations a day fit in the free allocation. Only the note text or prompt you choose is sent. AI output is a suggestion; check answers before saving. If the free quota is exhausted, AI buttons show a message and everything else keeps working.
 
 ## Deploy free on Vercel
 
@@ -100,7 +100,7 @@ For safety, a deployed site without Supabase configured disables the server impo
 | `npm run build` / `npm start` | Production build and local production server |
 | `npm run check:env` | Tests the keys in `.env.local` (YouTube, Supabase, Cloudflare) without printing them |
 | `npm run typecheck` | TypeScript check |
-| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks, goals, analytics, suggestions, practice queues, roadmap matching and list parsing, flashcard scheduling, achievements, and what the mentor sends and accepts). The C++ in the pattern library and the code templates is compiled and run when `g++` is installed, and skipped otherwise |
+| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks, goals, analytics, suggestions, practice queues, roadmap matching and list parsing, flashcard scheduling, achievements). The C++ in the pattern library and the code templates is compiled and run when `g++` is installed, and skipped otherwise |
 | `npm run test:browser` | End-to-end smoke test against a running local-mode server (`BASE_URL`, uses installed Edge or Chrome) |
 | `npm run test:cloud` | End-to-end test of the signed-in path with Supabase replaced by a stand-in inside the test (needs a build made with the stand-in's address; see the comment at the top of `tests/cloud.mjs`) |
 | `npm run test:live` | Pre-deploy check with your real keys: playlist and video import, AI quiz and plan, through the API and the UI (needs a local-mode production server; see the comment at the top of `tests/live.mjs`) |
@@ -133,7 +133,6 @@ app/
     templates.tsx     code templates, one template, template editor
     roadmaps.tsx      roadmaps and sheets, one list, the editor for a list of your own
     cards.tsx         flashcards: decks, the study session, card editor
-    mentor.tsx        AI mentor: hints, solution review and questions on a problem; weekly advice
     awards.tsx        achievements page, and the watcher that records a newly reached level
     practice.tsx      practice session: setup, timed solving, hints, summary
     analytics.tsx     DSA analytics, charts and mastery tables
@@ -150,7 +149,6 @@ lib/
   dsa-templates.ts    the built-in code templates and the rules for editing them
   dsa-sheets.ts       the roadmap and Blind 75, matching a list to the tracker, reading a pasted list
   dsa-cards.ts        the starter flashcards, cards made from your records, deck numbers
-  dsa-mentor.ts       what the AI mentor is asked, what is sent with it, and how its answers are read
   dsa-awards.ts       achievements: the number behind each one and the levels reached
   dsa-insights.ts     mastery, goals, analytics, suggestions and practice queues, all derived from the records
   dsa-sql.ts          the study_records table (the same text as in supabase.sql)

@@ -24,7 +24,7 @@ import { useDsa } from './store';
 export type DsaDialog = { kind: 'problem'; id?: string; tab?: ProblemTab; preset?: Partial<Problem> } | { kind: 'solution'; problem: string; id?: string } |
   { kind: 'attempt'; problem: string; id?: string; seconds?: number; fromWatch?: boolean; mode?: Attempt['mode']; limit?: number; help?: Attempt['help'];
     after?: (attempt: Attempt) => void } |
-  { kind: 'mistake'; id?: string; problem?: string; attempt?: string; title?: string } |
+  { kind: 'mistake'; id?: string; problem?: string; attempt?: string } |
   // The pattern editor: `entry` is the library key of the pattern to edit, `name` starts a new one off.
   { kind: 'pattern'; entry?: string; name?: string } |
   // The other editors that live with their own screens: a code template (`entry` is its library key), a list of your own
@@ -178,12 +178,11 @@ export function SolutionDialog({ problem, id, close }: { problem: string; id?: s
     </form>}</Sheet>;
 }
 
-// `title` starts a new mistake off with what went wrong already written, for one found by the mentor.
-export function MistakeDialog({ id, problem = '', attempt = '', title = '', close }: { id?: string; problem?: string; attempt?: string; title?: string; close: () => void }) {
+export function MistakeDialog({ id, problem = '', attempt = '', close }: { id?: string; problem?: string; attempt?: string; close: () => void }) {
   const { dsa, change } = useDsa();
   const { today, notify } = useStudy();
   const existing = id ? dsa.mistakes[id] : undefined;
-  const [m, setM] = useState<Mistake>(() => existing ?? { ...blankMistake(today, problem, attempt), title, topics: dsa.problems[problem]?.topics.slice(0, 3) ?? [] });
+  const [m, setM] = useState<Mistake>(() => existing ?? { ...blankMistake(today, problem, attempt), topics: dsa.problems[problem]?.topics.slice(0, 3) ?? [] });
   const [start] = useState(() => JSON.stringify(m));
   const set = (patch: Partial<Mistake>) => setM({ ...m, ...patch });
   const problems = Object.values(dsa.problems).sort((a, b) => a.title.localeCompare(b.title));

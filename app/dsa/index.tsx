@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import {
   Braces, ChartNoAxesColumn, Check, ChevronDown, CirclePlay, CloudAlert, CodeXml, Copy, Database, Ellipsis, ExternalLink, Layers, LayoutDashboard, Map as MapIcon,
-  NotebookPen, Plus, RotateCcw, Settings2, Shapes, Sparkles, TriangleAlert, Trophy, type LucideIcon,
+  NotebookPen, Plus, RotateCcw, Settings2, Shapes, TriangleAlert, Trophy, type LucideIcon,
 } from 'lucide-react';
 import { defaultIntervals, dueCards, dueProblems, editSettings, emptyFilter, settingsOf, type Settings } from '@/lib/dsa';
 import type { PracticeOptions } from '@/lib/dsa-insights';
@@ -19,7 +19,6 @@ import { CardDialog, CardSession, Cards } from './cards';
 import { LanguageSelect } from './code';
 import { DialogHost, ProblemDialog, type DsaDialog } from './forms';
 import { NumberField, Popover, plural, type Section } from './kit';
-import { MentorPage } from './mentor';
 import { Mistakes, openMistakes } from './mistakes';
 import { NewNote, Notebook, type BookState } from './notebook';
 import { Overview } from './overview';
@@ -43,7 +42,6 @@ const tabs: { key: string; name: string; icon: LucideIcon; title: string; about:
   { key: 'revision', name: 'Revision', icon: RotateCcw, title: 'Revision', about: 'Solved problems come back on a schedule, so they stay solved.' },
   { key: 'cards', name: 'Flashcards', icon: Layers, title: 'Flashcards', about: 'Short questions that come back on a schedule, so the facts stay at hand.' },
   { key: 'templates', name: 'Templates', icon: Braces, title: 'Code templates', about: 'Implementations worth having at hand, each one compiled and run before it shipped.', more: true },
-  { key: 'mentor', name: 'Mentor', icon: Sparkles, title: 'Mentor', about: 'A second opinion on what to work on this week, and answers when something does not make sense.', more: true },
   { key: 'analytics', name: 'Analytics', icon: ChartNoAxesColumn, title: 'DSA analytics', about: 'How much you practise, how it goes, and which topics need work.', more: true },
   { key: 'awards', name: 'Achievements', icon: Trophy, title: 'Achievements', about: 'Milestones worked out from your records. There is nothing to claim: they arrive as you practise.', more: true },
   { key: 'mistakes', name: 'Mistakes', icon: TriangleAlert, title: 'Mistake notebook', about: 'What went wrong, the right idea, and how to catch it next time.', more: true },
@@ -248,7 +246,6 @@ export default function DsaSection() {
     {tab.key === 'revision' && <RevisionQueue />}
     {tab.key === 'cards' && <Cards open={setDialog} />}
     {tab.key === 'analytics' && <DsaAnalytics browse={section.browse} />}
-    {tab.key === 'mentor' && <MentorPage />}
     {tab.key === 'awards' && <Awards />}
     {tab.key === 'mistakes' && <Mistakes open={setDialog} />}
     {tab.key === 'settings' && <DsaSettings />}

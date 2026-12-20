@@ -32,14 +32,14 @@ export const plain = (markdown: string) => markdown.replace(/```[a-z]*|[#*_`>~|]
 export const includes = (q: string, ...fields: (string | undefined)[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase());
 
-const ref = z.string().regex(/^[a-zA-Z0-9_-]{0,100}$/);
-const key = ref.min(1);
-const date = z.string().refine(day => isMatch(day, 'yyyy-MM-dd'));
-const label = z.string().trim().min(1).max(600);
-const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const body = z.string().max(250000);
+export const ref = z.string().regex(/^[a-zA-Z0-9_-]{0,100}$/);
+export const key = ref.min(1);
+export const date = z.string().refine(day => isMatch(day, 'yyyy-MM-dd'));
+export const label = z.string().trim().min(1).max(600);
+export const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const body = z.string().max(250000);
 const color = z.string().regex(/^#[a-f0-9]{6}$/i);
-const url = z.url({ protocol: /^https?$/ }).max(4096);
+export const url = z.url({ protocol: /^https?$/ }).max(4096);
 export const videoID = z.string().regex(/^[a-zA-Z0-9_-]{11}$/);
 const chapterSchema = z.object({ title: label, start: count, done: z.boolean() });
 export const timerDefaults = { focus: 25, short: 5, long: 15, every: 4, auto: false, sound: true, notify: false };
@@ -93,6 +93,8 @@ export const schema = z.object({
     watch: count, focus: count, study: count,
     // Seconds of video watched per course, used for the time breakdown by category.
     courses: z.record(key, count).default(() => ({})),
+    // Seconds on the DSA practice stopwatch. Like video, it only adds to `study` outside a focus session.
+    practice: count.default(0),
   })),
 });
 export type Data = z.infer<typeof schema>;
@@ -265,24 +267,26 @@ export function descendants(categories: Category[], parent: string) {
   for (const key of result) categories.filter(c => c.parent === key).forEach(c => result.add(c.id));
   return result;
 }
-export function track(s: Data, seconds: number, kind: 'watch' | 'focus', duringFocus = false, course = '') {
-  const x = s.log[dayKey()] ??= { watch: 0, focus: 0, study: 0, courses: {} };
+export function track(s: Data, seconds: number, kind: 'watch' | 'focus' | 'practice', duringFocus = false, course = '') {
+  const x = s.log[dayKey()] ??= { watch: 0, focus: 0, study: 0, courses: {}, practice: 0 };
   x[kind] += seconds;
   if (!duringFocus) x.study += seconds;
   if (kind === 'watch' && course) x.courses[course] = (x.courses[course] || 0) + seconds;
 }
 export const studied = (s: Data, day: string) => s.log[day]?.study || 0;
 // A day counts as active after a minute of study or any completed task, lecture or problem.
-export function activeDays(s: Data) {
+// `extra` carries days from outside the workspace document, such as DSA attempts and reviews.
+export function activeDays(s: Data, extra: Iterable<string> = []) {
   return new Set([
     ...Object.keys(s.log).filter(d => studied(s, d) >= 60),
     ...s.tasks.filter(t => t.done).map(t => t.date),
     ...s.courses.flatMap(c => c.lessons.map(l => l.finished)),
     ...s.problems.map(p => p.solved),
+    ...extra,
   ].filter(Boolean));
 }
-export const streak = (s: Data, today: string) => {
-  const dates = activeDays(s);
+export const streak = (s: Data, today: string, extra: Iterable<string> = []) => {
+  const dates = activeDays(s, extra);
   let d = dates.has(today) ? today : shift(today, -1);
   let n = 0;
   while (dates.has(d)) {
@@ -316,7 +320,7 @@ export type Segment = { key: string; name: string; color: string; seconds: numbe
 // Splits learning time into top-level course categories, other videos, and focus time spent away from videos.
 export function breakdown(s: Data, days: string[]) {
   const groups = new Map<string, Segment>();
-  let watched = 0, attributed = 0, study = 0;
+  let watched = 0, attributed = 0, study = 0, practice = 0;
   const add = (key: string, name: string, color: string, seconds: number) => {
     const group = groups.get(key) ?? { key, name, color, seconds: 0 };
     group.seconds += seconds;
@@ -327,6 +331,7 @@ export function breakdown(s: Data, days: string[]) {
     if (!entry) continue;
     study += entry.study;
     watched += entry.watch;
+    practice += entry.practice || 0;
     for (const [courseId, seconds] of Object.entries(entry.courses || {})) {
       const course = s.courses.find(c => c.id === courseId);
       const root = rootCategory(s.categories, course?.category || '');
@@ -336,7 +341,10 @@ export function breakdown(s: Data, days: string[]) {
     }
   }
   if (watched > attributed) add('videos', 'Other videos', '#a8a29e', watched - attributed);
-  if (study > watched) add('focus', 'Focus sessions', 'var(--ink)', study - watched);
+  // Time away from videos is DSA practice first; what remains is plain focus time.
+  const practised = Math.min(practice, Math.max(0, study - watched));
+  if (practised) add('practice', 'DSA practice', '#5a55a6', practised);
+  if (study - watched > practised) add('focus', 'Focus sessions', 'var(--ink)', study - watched - practised);
   const segments = [...groups.values()].filter(g => g.seconds >= 30).sort((a, b) => b.seconds - a.seconds);
   return { segments, total: segments.reduce((n, g) => n + g.seconds, 0) };
 }

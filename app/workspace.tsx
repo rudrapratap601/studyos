@@ -8,15 +8,21 @@ import { ArrowRight, CloudAlert } from 'lucide-react';
 import { blank, dayKey, isSignature, schema, type Config, type Data } from '@/lib/study';
 import { sample } from '@/lib/sample';
 
-export type Popup = { kind: 'course' | 'category' | 'task' | 'problem' | 'resource' | 'plan' | 'quiz' | 'attempt' | 'search' | 'timer' | 'note' | 'chapters' | 'order';
+export type Popup = { kind: 'course' | 'category' | 'task' | 'resource' | 'plan' | 'quiz' | 'attempt' | 'search' | 'timer' | 'note' | 'chapters' | 'order';
   id?: string; date?: string; lesson?: string; at?: number; course?: string; category?: string };
 type Status = 'Local' | 'Synced' | 'Saving' | 'Retry' | 'Conflict';
 type Modify = (recipe: (data: Data) => void | Data) => boolean;
+// Asked before signing out or switching workspace; resolves false while something is still unsaved.
+type Guard = () => Promise<boolean>;
 type WorkspaceApi = {
   data: Data; change: Modify; today: string; config: Config; status: Status; route: string[];
   show: (popup?: Popup) => void; popup?: Popup; go: (dest: string) => void; notify: (msg: string) => void;
   call: <T>(params: object) => Promise<T>; email?: string; leave: () => void;
   focusing: boolean; setFocusing: (value: boolean) => void;
+  // For stores that live beside the workspace document, such as the DSA records.
+  db: SupabaseClient | null; userId?: string; space: string; guard: (check: Guard) => () => void;
+  // Picks up a newer saved copy of the workspace, if there is one and nothing here is waiting to be saved.
+  pull: () => Promise<void>;
 };
 const Context = createContext<WorkspaceApi | null>(null);
 export function useStudy() {
@@ -24,7 +30,7 @@ export function useStudy() {
   if (!api) throw new Error('No workspace');
   return api;
 }
-export function backup(data: Data) {
+export function backup(data: object) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.download = `StudyOS-${dayKey()}.json`;
@@ -159,6 +165,11 @@ function Session({ db, config, user, space, exit, children }: SessionProps) {
   const timer = useRef(0);
   const closed = useRef(false);
   const raw = useRef<unknown>(undefined);
+  const guards = useRef(new Set<Guard>());
+  const guard = useCallback((check: Guard) => {
+    guards.current.add(check);
+    return () => { guards.current.delete(check); };
+  }, []);
 
   const read = useCallback(async (initial: boolean) => {
     const copy = state.current;
@@ -309,6 +320,7 @@ function Session({ db, config, user, space, exit, children }: SessionProps) {
   }, [theme, accent]);
 
   const go = useCallback((dest: string) => { show(undefined); location.hash = dest; }, []);
+  const pull = useCallback(() => read(false).catch(() => {}), [read]);
   const call = useCallback(async <T,>(params: object): Promise<T> => {
     const token = db ? (await db.auth.getSession()).data.session?.access_token : undefined;
     const res = await fetch('/api/study', {
@@ -322,11 +334,12 @@ function Session({ db, config, user, space, exit, children }: SessionProps) {
   if (!data) return <Waiting error={error} raw={raw.current} label={db ? 'Sign out' : 'Reload'} reset={() => db ? exit() : location.reload()} />;
   const leave = async () => {
     await flush();
-    if (state.current.current !== state.current.saved) return notify('Wait for your changes to save or export a backup first.');
+    const clear = await Promise.all([...guards.current].map(check => check().catch(() => false)));
+    if (state.current.current !== state.current.saved || clear.includes(false)) return notify('Wait for your changes to save or export a backup first.');
     exit();
   };
   return <Context.Provider value={{ data, change, today, route, config, show, popup, go, notify, call, leave,
-    status, focusing, setFocusing, email: user?.email }}>
+    status, focusing, setFocusing, email: user?.email, db, userId: user?.id, space, guard, pull }}>
     {children}
     {message && <div className="toast" role="status">{message}</div>}
     {(status === 'Retry' || status === 'Conflict') && <div className="sync-alert" role="alert"><CloudAlert />

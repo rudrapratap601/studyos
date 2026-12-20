@@ -21,7 +21,8 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
 | Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |
 | Planner | Manual tasks with calendar (month/week, drag to move, topic ranges for split videos), plus an automatic planner that schedules topics or splits long lectures across days, packs around your existing tasks, spreads work evenly to a deadline and reserves revision days |
-| Practice | DSA tracker (platform, difficulty, status, topics, approach, code, complexity, review date, linked lecture), quizzes (manual or AI-generated) |
+| DSA | Problem tracker with saved views, filters, chosen columns and bulk actions; several solutions per problem with highlighted code; every attempt kept, timed by a stopwatch that survives a refresh; spaced revision (1, 3, 7, 14, 30, 60 days) with a review mode that hides the solution; mastery criteria; a mistake notebook; a DSA notebook with folders, templates, tags, links and a trash |
+| Quizzes | Manual or AI-generated multiple-choice quizzes with scores and explanations |
 | Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
 | Pomodoro | Custom focus, short and long break lengths, presets, long break after N sessions, ±5 min, skip, auto-start, chime, optional desktop notification, floating mini timer, survives refresh; focus time counts toward goals |
@@ -68,7 +69,9 @@ Without a key, open a long video in the classroom, choose **Split into topics** 
 
 To give someone access later, repeat steps 4–5 with their email. Each member gets a completely separate workspace protected by row-level security.
 
-Free-tier notes: 500 MB database (StudyOS stores one compact JSON document per member); the project pauses after a week without activity (resume it from the dashboard; data is kept); there are no automatic backups, so use **Settings → Export backup** now and then.
+**Upgrading an existing project.** The DSA system stores each problem, attempt and note as its own row in a table called `study_records`. If your project was set up before it existed, run `supabase.sql` again (it is safe to run more than once), or open the DSA page: it shows the same SQL with a copy button. Problems from the old tracker move over on their own the first time the table is there, with their solutions, review dates and lecture links; no attempt history is invented for them.
+
+Free-tier notes: 500 MB database (StudyOS stores one compact JSON document per member, plus one small row per DSA record); the project pauses after a week without activity (resume it from the dashboard; data is kept); there are no automatic backups, so use **Settings → Export backup** now and then. The backup file includes the DSA records.
 
 To move local data to the cloud: Settings → Export backup in local mode, then sign in to the cloud version → Settings → Import JSON.
 
@@ -97,8 +100,9 @@ For safety, a deployed site without Supabase configured disables the server impo
 | `npm run build` / `npm start` | Production build and local production server |
 | `npm run check:env` | Tests the keys in `.env.local` (YouTube, Supabase, Cloudflare) without printing them |
 | `npm run typecheck` | TypeScript check |
-| `npm test` | Planner, link parsing, streak and data-schema tests |
+| `npm test` | Planner, link parsing, streak, data-schema and DSA rule tests (revision ladder, mastery, migration, planner blocks) |
 | `npm run test:browser` | End-to-end smoke test against a running local-mode server (`BASE_URL`, uses installed Edge or Chrome) |
+| `npm run test:cloud` | End-to-end test of the signed-in path with Supabase replaced by a stand-in inside the test (needs a build made with the stand-in's address; see the comment at the top of `tests/cloud.mjs`) |
 | `npm run test:live` | Pre-deploy check with your real keys: playlist and video import, AI quiz and plan, through the API and the UI (needs a local-mode production server; see the comment at the top of `tests/live.mjs`) |
 
 ## Project structure
@@ -114,12 +118,26 @@ app/
   planner.tsx         calendar, tasks and automatic planner
   chapters.tsx        topic editor and topic list for split videos
   timer.tsx           Pomodoro timer, floating widget and settings
-  practice.tsx        DSA tracker, resources, quizzes
+  practice.tsx        resources, quizzes
+  editor.tsx          rich text editor shared by lecture notes and the DSA notebook
+  dsa/                the DSA section, loaded on first use
+    store.tsx         loads and saves DSA records, one row each; old-tracker migration; planner blocks
+    stopwatch.tsx     practice stopwatch and its floating widget
+    index.tsx         section tabs, DSA settings, one-time database update screen
+    problems.tsx      problem list: views, filters, columns, bulk actions
+    problem.tsx       one problem: solutions, attempts, revision, mastery
+    forms.tsx         problem, solution, attempt and mistake dialogs
+    revision.tsx      review queue and review session
+    notebook.tsx      DSA notebook
+    mistakes.tsx      mistake notebook
+    code.tsx          highlighted code view and editor
   ui.tsx              shared UI pieces
   globals.css         design system (light/dark, accent colour, responsive)
   api/study/route.ts  server-only YouTube and AI calls (keys never reach the browser)
 lib/
   study.ts            data schema, scheduling algorithm, helpers
+  dsa.ts              DSA record shapes and rules: revision, mastery, status, filters, planner blocks
+  dsa-sql.ts          the study_records table (the same text as in supabase.sql)
   sample.ts           demo workspace
 public/brand/         logo, mark and app icons (SVG + PNG)
 supabase.sql          tables and row-level security

@@ -1,25 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { motion, MotionConfig } from 'motion/react';
 import {
   BookOpen, Bookmark, CalendarDays, ChartNoAxesCombined, Check, ChevronRight, ChevronsUpDown,
   CircleHelp, CodeXml, Command, Database, Download, FileText, Flame, FolderOpen, GraduationCap,
-  LayoutGrid, Laptop, ListTree, Moon, PanelLeft, Play, Plus, Search, Settings,
+  LayoutGrid, Laptop, ListTree, Moon, NotebookPen, PanelLeft, Play, Plus, RotateCcw, Search, Settings,
   Sun, Timer, Upload, LogOut, Cloud, Menu, X, type LucideIcon,
 } from 'lucide-react';
 import { colors, includes, isSignature, schema, stamp, streak } from '@/lib/study';
-import { backup, Logo, useStudy } from './workspace';
+import { editSettings, emptyDsa, exportDsa, importLegacy, parseDsa } from '@/lib/dsa';
+import { backup, Logo, Spinner, useStudy } from './workspace';
 import { Header, IconButton, Modal, Palette } from './ui';
 import { Dashboard, Analytics } from './dashboard';
 import { Courses, CourseEditor, CourseOrder, Categories } from './courses';
 import { Classroom, Notes, NoteDialog, Saved } from './classroom';
 import { Planner, PlanEditor, TaskEditor } from './planner';
-import { Problems, Resources, Quizzes, ProblemForm, ResourceForm, QuizForm, Attempt } from './practice';
+import { Resources, Quizzes, ResourceForm, QuizForm, Attempt } from './practice';
 import { ChapterDialog } from './chapters';
 import { TimerDialog, TimerFloat, TimerMini, TimerProvider } from './timer';
 import { useThemeSwitch } from './theme';
+import { WatchFloat } from './dsa/stopwatch';
+import { useDsa, useDsaSummary } from './dsa/store';
 
+// The DSA screens are a large part of the app that many sessions never open, so their code loads on first use.
+const Dsa = dynamic(() => import('./dsa'), { ssr: false, loading: () =>
+  <div className="page"><div className="card dsa-wait" role="status"><Spinner />Opening the DSA tracker…</div></div> });
 const navigation: [string, string, LucideIcon][] = [
   ['dashboard', 'Dashboard', LayoutGrid], ['courses', 'My courses', BookOpen],
   ['planner', 'Study planner', CalendarDays], ['notes', 'Notes', FileText],
@@ -29,12 +36,19 @@ const navigation: [string, string, LucideIcon][] = [
 ];
 function CommandMenu() {
   const { data, go, show } = useStudy();
+  const { dsa, phase } = useDsa();
   const [q, setQ] = useState('');
   const [index, select] = useState(0);
   const active = useRef<HTMLButtonElement>(null);
+  // Until the DSA records are available, the old tracker's problems still lead to the DSA section.
+  const problems = phase === 'ready' ? Object.values(dsa.problems).map(p => ({ name: p.title, icon: CodeXml, type: 'Problem',
+    key: [...p.topics, ...p.patterns, p.platform, p.sheet].join(' '), run: () => go(`dsa/problems/${p.id}`) })) :
+    data.problems.map(p => ({ name: p.title, icon: CodeXml, type: 'Problem', key: p.topics, run: () => go('dsa') }));
   const entries: { icon: LucideIcon; name: string; type: string; run: () => void; key?: string }[] = [
     { name: 'Add course', icon: Plus, type: 'Action', run: () => show({ kind: 'course' }) },
     { name: 'New task', icon: Plus, type: 'Action', run: () => show({ kind: 'task' }) },
+    { name: 'Add DSA problem', icon: Plus, type: 'Action', key: 'new problem leetcode', run: () => go('dsa/problems/new') },
+    { name: 'Start DSA revision', icon: RotateCcw, type: 'Action', key: 'review spaced repetition', run: () => go('dsa/revision') },
     { name: 'Open Pomodoro timer', icon: Timer, type: 'Action', key: 'focus timer', run: () => show({ kind: 'timer' }) },
     ...navigation.map(([key, name, icon]) => ({ name, icon, type: 'Page', run: () => go(key) })),
     ...data.courses.map(c => ({ name: c.name, icon: BookOpen, type: 'Course', run: () => go(`learn/${c.id}`) })),
@@ -42,7 +56,10 @@ function CommandMenu() {
     ...data.courses.flatMap(c => c.lessons.flatMap(l => l.chapters.map(ch => ({ name: ch.title, icon: ListTree, type: `Topic · ${stamp(ch.start)}`,
       key: l.title, run: () => go(`learn/${c.id}/${l.id}/${ch.start}`) })))),
     ...data.notes.map(n => ({ name: n.title, icon: FileText, type: 'Note', key: n.text, run: () => go(`notes/${n.id}`) })),
-    ...data.problems.map(p => ({ name: p.title, icon: CodeXml, type: 'Problem', key: p.topics, run: () => show({ kind: 'problem', id: p.id }) })),
+    ...problems,
+    ...Object.values(dsa.notes).filter(n => !n.trashed).map(n => ({ name: n.title, icon: NotebookPen, type: 'DSA note',
+      key: `${n.tags.join(' ')} ${n.text.slice(0, 4000)}`, run: () => go(`dsa/notebook/${n.id}`) })),
+    ...Object.values(dsa.mistakes).map(m => ({ name: m.title, icon: CodeXml, type: 'Mistake', key: `${m.kind} ${m.topics.join(' ')}`, run: () => go('dsa/mistakes') })),
     ...data.links.map(l => ({ name: l.title, icon: FolderOpen, type: 'Resource', key: l.tags, run: () => { window.open(l.url, '_blank', 'noopener,noreferrer'); show(); } })),
     ...data.tasks.map(t => ({ name: t.title, icon: CalendarDays, type: 'Task', run: () => show({ kind: 'task', id: t.id }) })),
     ...data.quizzes.map(a => ({ name: a.title, icon: CircleHelp, type: 'Quiz', run: () => show({ kind: 'attempt', id: a.id }) })),
@@ -69,6 +86,7 @@ function CommandMenu() {
 }
 function SettingsPage() {
   const { data, config, change, leave, status, notify, email } = useStudy();
+  const records = useDsa();
   const switchTheme = useThemeSwitch();
   const [name, setName] = useState(data.name);
   const [daily, setDaily] = useState(data.daily);
@@ -99,22 +117,29 @@ function SettingsPage() {
     </div><div className="stack">
       <section className="card pad stack"><h2 className="row">{config.cloud ? <Cloud /> : <Database />} {config.cloud ? 'Private cloud' : data.sample ? 'Demo workspace' : 'My workspace'}</h2>
         <p className="muted">{config.cloud ? `${email} · ${status}` : 'This workspace is stored only in this browser. Demo and personal data stay separate. Export before clearing browser data or moving to cloud.'}</p>
-        <div className="row wrap"><button className="btn" onClick={() => backup(data)}><Download />Export backup</button>
+        <div className="row wrap"><button className="btn" onClick={() => backup(records.phase === 'ready' ? { ...data, dsa: exportDsa(records.dsa) } : data)}><Download />Export backup</button>
           <label className="btn"><Upload /> Import JSON<input type="file" accept="application/json,.json" hidden onChange={async e => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
             if (!file) return;
             try {
-              if (file.size > 9500000) throw new Error();
-              const imported = schema.parse(JSON.parse(await file.text()));
-              if (confirm('Replace this workspace with the imported backup? Export the current one first if you want to keep it.')) {
+              if (file.size > 60000000) throw new Error();
+              const raw = JSON.parse(await file.text());
+              const imported = schema.parse(raw);
+              if (JSON.stringify(imported).length > 9500000) throw new Error();
+              // DSA records travel in the same file. A backup from before they existed carries the old problem list instead.
+              const dsa = raw.dsa ? parseDsa(raw.dsa) : emptyDsa();
+              if (!raw.dsa) importLegacy(dsa, imported.problems, Date.now());
+              editSettings(dsa).legacy ||= Date.now();
+              if (confirm('Replace this workspace, including your DSA records, with the imported backup? Export the current one first if you want to keep it.')) {
+                if (records.phase === 'ready' && !records.replace(dsa)) return;
                 change(() => ({ ...imported, sample: data.sample }));
                 setName(imported.name);
                 setDaily(imported.daily);
                 setWeekly(imported.weekly);
                 notify('Backup restored');
               }
-            } catch { notify('Invalid StudyOS backup or file over 9.5 MB'); }
+            } catch { notify('Invalid StudyOS backup, or the file is too large'); }
           }} /></label></div>
         <div><button className="btn" onClick={leave}>{config.cloud ? <><LogOut />Sign out</> : data.sample ? 'Open my workspace' : 'View demo workspace'}</button></div>
       </section>
@@ -131,13 +156,17 @@ function Dialogs() {
   const { popup } = useStudy();
   if (!popup) return null;
   const dialogs = { course: CourseEditor, category: Categories, plan: PlanEditor, task: TaskEditor,
-    search: CommandMenu, problem: ProblemForm, resource: ResourceForm, quiz: QuizForm, attempt: Attempt, note: NoteDialog,
+    search: CommandMenu, resource: ResourceForm, quiz: QuizForm, attempt: Attempt, note: NoteDialog,
     chapters: ChapterDialog, order: CourseOrder, timer: null };
   const Component = dialogs[popup.kind];
   return Component ? <Component key={`${popup.kind}-${popup.id}`} /> : null;
 }
 export default function Shell() {
   const { data, change, go, route, today, status, show, config, leave, popup } = useStudy();
+  const records = useDsa();
+  const dsa = useDsaSummary();
+  // One line for both stores: the workspace document and the DSA records.
+  const saved = status === 'Synced' && records.phase === 'ready' && records.sync !== 'Synced' ? records.sync : status;
   const [slim, setSlim] = useState(false);
   const [mobile, setMobile] = useState(false);
   const page = route[0];
@@ -199,7 +228,7 @@ export default function Shell() {
   </a>;
   const screens: Record<string, ReactNode> = {
     dashboard: <Dashboard />, courses: <Courses key={route[1]} />, planner: <Planner key={route[1]} />, notes: <Notes />,
-    analytics: <Analytics />, dsa: <Problems />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
+    analytics: <Analytics />, dsa: <Dsa />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
     settings: <SettingsPage />, learn: <Classroom key={route[1]} />,
   };
   return <MotionConfig reducedMotion="user"><TimerProvider title={learning ? 'Classroom' : title}>
@@ -213,7 +242,7 @@ export default function Shell() {
       <div className="side-end"><TimerMini expanded={expanded} />{nav(navigation[9])}</div>
       <button className="user" title={data.sample ? 'Open my workspace' : 'Account settings'} onClick={() => data.sample ? leave() : go('settings')}>
         <span className="avatar">{data.name.charAt(0).toUpperCase()}</span>
-        {expanded && <><span className="grow min-w-0"><b className="cut block">{data.name}</b><small>{data.sample ? 'Demo workspace' : config.cloud ? status : 'Local workspace'}</small></span><ChevronsUpDown /></>}
+        {expanded && <><span className="grow min-w-0"><b className="cut block">{data.name}</b><small>{data.sample ? 'Demo workspace' : config.cloud ? saved : 'Local workspace'}</small></span><ChevronsUpDown /></>}
       </button>
     </aside>
     <div className="main-shell" ref={mainShell}><div className="topbar">
@@ -223,7 +252,7 @@ export default function Shell() {
         <b key={learning ? 'Classroom' : title}>{learning ? 'Classroom' : title}</b></div>
       <div className="grow" />
       <button className="global-search" aria-label="Search StudyOS" onClick={() => show({ kind: 'search' })}><Search /><span>Search StudyOS</span><kbd>Ctrl K</kbd></button>
-      <span className="divider" /><button className="streak" title="Study streak" onClick={() => go('analytics')}><Flame />{streak(data, today)}<span> day streak</span></button>
+      <span className="divider" /><button className="streak" title="Study streak" onClick={() => go('analytics')}><Flame />{streak(data, today, dsa.days)}<span> day streak</span></button>
       <IconButton key={dark ? 'dark' : 'light'} className="theme-toggle" label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
         icon={dark ? Sun : Moon} onClick={e => switchTheme(dark ? 'light' : 'dark', e)} />
     </div>
@@ -233,5 +262,6 @@ export default function Shell() {
     <Dialogs />
     {popup?.kind === 'timer' && <TimerDialog />}
     <TimerFloat />
+    <WatchFloat />
   </div></TimerProvider></MotionConfig>;
 }

@@ -105,7 +105,7 @@ test('formats time and counts study streaks', () => {
   assert.equal(stamp(96), '1:36');
   assert.equal(stamp(3725), '1:02:05');
   const data = blank();
-  ['2026-02-10', '2026-02-09', '2026-02-07'].forEach(d => { data.log[d] = { watch: 0, focus: 0, study: 900, courses: {} }; });
+  ['2026-02-10', '2026-02-09', '2026-02-07'].forEach(d => { data.log[d] = { watch: 0, focus: 0, study: 900, courses: {}, practice: 0 }; });
   assert.equal(streak(data, '2026-02-10'), 2);
   assert.equal(streak(data, '2026-02-11'), 2, 'today can still be studied');
   assert.equal(streak(data, '2026-02-12'), 0);
@@ -241,8 +241,8 @@ test('splits learning time by top-level category, other videos and focus', () =>
     { ...workspace([600]).courses[0], id: 'nn', category: 'dl' },
     { ...workspace([600]).courses[0], id: 'misc', category: '' },
   );
-  data.log['2026-03-02'] = { watch: 3000, focus: 1200, study: 3600, courses: { nn: 1800, misc: 600 } };
-  data.log['2026-03-03'] = { watch: 0, focus: 600, study: 600, courses: {} };
+  data.log['2026-03-02'] = { watch: 3000, focus: 1200, study: 3600, courses: { nn: 1800, misc: 600 }, practice: 0 };
+  data.log['2026-03-03'] = { watch: 0, focus: 600, study: 600, courses: {}, practice: 0 };
   const result = breakdown(data, ['2026-03-02', '2026-03-03', '2026-03-04']);
   assert.deepEqual(result.segments.map(s => [s.name, s.seconds]), [
     ['AI & ML', 1800], ['Focus sessions', 1200], ['Other courses', 600], ['Other videos', 600],
@@ -255,8 +255,8 @@ test('finds the longest streak of active days', () => {
   assert.equal(longestStreak(new Set()), 0);
   const data = blank();
   data.tasks.push(task({ done: true, date: '2026-01-09' }));
-  data.log['2026-01-10'] = { watch: 0, focus: 0, study: 120, courses: {} };
-  data.log['2026-01-11'] = { watch: 0, focus: 0, study: 30, courses: {} };
+  data.log['2026-01-10'] = { watch: 0, focus: 0, study: 120, courses: {}, practice: 0 };
+  data.log['2026-01-11'] = { watch: 0, focus: 0, study: 30, courses: {}, practice: 0 };
   assert.deepEqual([...activeDays(data)].sort(), ['2026-01-09', '2026-01-10'], 'under a minute does not count');
 });
 

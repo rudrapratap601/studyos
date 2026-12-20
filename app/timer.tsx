@@ -45,7 +45,8 @@ export function TimerProvider({ title, children }: { title: string; children: Re
   const [now, setNow] = useState(() => Date.now());
   const checkpoint = useRef(0);
   const audio = useRef<AudioContext | null>(null);
-  const loaded = useRef(false);
+  // Nothing is written back until the saved clock has been read, so a development double-mount cannot overwrite it.
+  const [loaded, setLoaded] = useState(false);
   const running = clock.until > 0;
   const total = settings[clock.phase] * 60;
   const remaining = running ? Math.max(0, Math.ceil((clock.until - now) / 1000)) : clock.left;
@@ -56,11 +57,11 @@ export function TimerProvider({ title, children }: { title: string; children: Re
       checkpoint.current = Date.now();
       setClock(saved);
     }
-    loaded.current = true;
+    setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded.current) localStorage.setItem(storageKey, JSON.stringify(clock));
-  }, [clock]);
+    if (loaded) localStorage.setItem(storageKey, JSON.stringify(clock));
+  }, [clock, loaded]);
 
   // Focus time is logged in small increments so a closed tab loses at most half a minute.
   const log = useCallback((state: Clock, end: number) => {

@@ -1,15 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
 import { format } from 'date-fns';
 import {
-  ArrowLeft, ArrowUpRight, Bold, BookMarked, Bookmark, CalendarPlus, Check, CheckCircle2,
-  ChevronLeft, ChevronRight, Circle, CirclePlay, Clock3, CodeXml, ExternalLink, FileText, Heading2,
-  Italic, Link2, List, ListOrdered, ListTree, NotebookPen, PanelLeft, PanelRight, Pencil, Play,
-  Plus, RotateCcw, Scissors, SkipBack, SkipForward, Timer, Trash, X, ChevronDown,
+  ArrowLeft, ArrowUpRight, BookMarked, Bookmark, CalendarPlus, Check, CheckCircle2,
+  ChevronLeft, ChevronRight, Circle, CirclePlay, ExternalLink, FileText,
+  Link2, ListTree, NotebookPen, PanelLeft, PanelRight, Pencil,
+  Plus, RotateCcw, Scissors, SkipBack, SkipForward, Timer, X, ChevronDown,
 } from 'lucide-react';
 import {
   chapterAt, chapterEnd, complete, completeChapter, id, includes, locate, plain, progress, resume, stamp, track,
@@ -17,6 +14,7 @@ import {
 } from '@/lib/study';
 import { useStudy } from './workspace';
 import { TopicList } from './chapters';
+import { RichText } from './editor';
 import { DeleteButton, Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
@@ -158,22 +156,10 @@ function Viewer({ courseId, lesson, player, start, onEnd, play }: {
 
 function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
   const { change, go, show, data, notify } = useStudy();
-  const [raw, setRaw] = useState(false);
   const amend = (values: Partial<Note>) => change(s => {
     const found = s.notes.find(n => n.id === note.id);
     if (found) Object.assign(found, values, { updated: Date.now() });
   });
-  const editor = useEditor({
-    immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), Markdown],
-    content: note.text, contentType: 'markdown',
-    editorProps: { attributes: { 'aria-label': 'Note text', role: 'textbox', spellcheck: 'true' } },
-    onUpdate: ({ editor: view }) => amend({ text: view.getMarkdown() }),
-  }, [note.id]);
-  const enabled = useEditorState({ editor, selector: ctx => ['bold', 'italic', 'heading', 'bulletList', 'orderedList', 'codeBlock'].map(k => !!ctx.editor?.isActive(k)) });
-  useEffect(() => {
-    if (editor && !raw && editor.getMarkdown() !== note.text) editor.commands.setContent(note.text, { contentType: 'markdown', emitUpdate: false });
-  }, [note.text, editor, raw]);
   const { lesson, course } = locate(data, note.lesson);
   return <div className="note-editor stack">
     <div className="row spread"><button className="text-link cut" disabled={!lesson} onClick={() => {
@@ -187,19 +173,7 @@ function Editor({ note, jump }: { note: Note; jump?: (time: number) => void }) {
           if (!jump) go('notes');
         }} /></div></div>
     <input className="note-title" aria-label="Note title" maxLength={190} value={note.title} onChange={e => amend({ title: e.target.value.trimStart() || 'Untitled' })} />
-    <div className="editor-tools">
-      {editor && !raw && [
-        { label: 'Bold', icon: Bold, act: () => editor.chain().focus().toggleBold().run() },
-        { label: 'Italic', icon: Italic, act: () => editor.chain().focus().toggleItalic().run() },
-        { label: 'Heading', icon: Heading2, act: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
-        { label: 'List', icon: List, act: () => editor.chain().focus().toggleBulletList().run() },
-        { label: 'Numbered list', icon: ListOrdered, act: () => editor.chain().focus().toggleOrderedList().run() },
-        { label: 'Code block', icon: CodeXml, act: () => editor.chain().focus().toggleCodeBlock().run() },
-      ].map((t, i) => <IconButton className={enabled?.[i] ? 'active' : ''} icon={t.icon} label={t.label} key={t.label} onClick={t.act} />)}
-      <button className="icon-btn source-toggle" title="Toggle Markdown source" onClick={() => setRaw(!raw)}>{raw ? 'Rich text' : 'MD'}</button>
-    </div>
-    {raw ? <textarea className="mono" rows={12} aria-label="Markdown" value={note.text} maxLength={250000}
-      onChange={e => amend({ text: e.target.value })} /> : <EditorContent editor={editor} />}
+    <RichText docKey={note.id} value={note.text} onChange={text => amend({ text })} />
     <small className="muted">Auto-save · {format(note.updated, 'MMM d, h:mm a')}</small>
   </div>;
 }

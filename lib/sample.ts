@@ -91,7 +91,7 @@ export function sample() {
     const split = [0.48, 0.24, 0.18, 0.1].map((share, k) => [`course-${k}`, Math.round(mins * 42 * share * (1 + 0.35 * Math.sin(i + k)))] as const);
     const courses = Object.fromEntries(split.filter(([, seconds]) => seconds > 0));
     const watch = Object.values(courses).reduce((n, v) => n + v, 0);
-    if (mins) s.log[shift(today, -i)] = { watch, focus: mins * 25, study: mins * 60, courses };
+    if (mins) s.log[shift(today, -i)] = { watch, focus: mins * 25, study: mins * 60, courses, practice: 0 };
   }
   return s;
 }

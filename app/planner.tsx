@@ -10,6 +10,7 @@ import {
   asTime, chapterAt, chapterEnd, dayKey, duration, id, locate, monday, planSuggestion, prettyTime, progress,
   plans, removePlan, schedule, shift, stamp, taskTypes, toMinutes, type Lesson, type Plan, type Task,
 } from '@/lib/study';
+import { isRevisionTask } from '@/lib/dsa';
 import { useStudy } from './workspace';
 import { DeleteButton, Empty, FormFoot, Header, IconButton, LessonSelect, Modal, tone } from './ui';
 
@@ -22,7 +23,10 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
   const { course, lesson } = locate(data, t.lesson);
   const { icon: Icon, color } = kinds[t.type];
   const edit = () => show({ kind: 'task', id: t.id });
+  // A DSA revision block opens the review queue; its title and length follow the reviews that are due.
+  const revision = isRevisionTask(t);
   const launch = () => {
+    if (revision) return go('dsa/revision');
     if (!course || !lesson) return edit();
     const at = t.end ? Math.max(t.start, lesson.position < t.end ? lesson.position : 0) : undefined;
     go(`learn/${course.id}/${lesson.id}${at !== undefined ? `/${at}` : ''}`);
@@ -32,13 +36,13 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
     <button className="checkbox" aria-label={`Complete ${t.title}`} aria-pressed={t.done} onClick={() => change(d => {
       d.tasks.find(x => x.id === t.id)!.done = !t.done;
     })}>{t.done && <Check />}</button>
-    <button className="grow min-w-0 text-left" title={t.title} onClick={compact ? launch : edit}>
+    <button className="grow min-w-0 text-left" title={t.title} onClick={compact || revision ? launch : edit}>
       <b className="cut block">{t.title}</b>
       <small className="row">{t.time ? prettyTime(t.time) : 'Anytime'} <span>·</span> {duration(t.minutes * 60)}
         {!compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
     </button>
     {!compact && lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
-    {!compact && <DeleteButton label={`Delete ${t.title}`} title={`Delete “${t.title}”?`} detail="It will be removed from your planner." onConfirm={() => {
+    {!compact && !revision && <DeleteButton label={`Delete ${t.title}`} title={`Delete “${t.title}”?`} detail="It will be removed from your planner." onConfirm={() => {
       change(d => { d.tasks = d.tasks.filter(x => x.id !== t.id); });
       notify('Task deleted');
     }} />}

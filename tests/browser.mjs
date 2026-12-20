@@ -2,7 +2,7 @@
 // Usage: BASE_URL=http://127.0.0.1:3000 npm run test:browser
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const browserPath = [
@@ -66,7 +66,10 @@ await step('home page presents StudyOS and sends visitors, members and old links
 
 await step('dashboard greets the demo learner', async () => {
   assert.match(await page.locator('.page h1').innerText(), /Alex/);
-  assert.equal(await page.locator('.today-row').count(), 4);
+  // Four planned tasks, plus the day's DSA reviews as one block once the DSA records have loaded.
+  await page.locator('.today-row', { hasText: 'DSA revision · 2 problems' }).waitFor();
+  assert.equal(await page.locator('.today-row').count(), 5);
+  assert.equal(await page.locator('.review-row', { hasText: 'DSA review' }).count(), 2, 'problems due for review');
   assert.ok(await page.locator('.segment').count() >= 3, 'time breakdown by category');
   assert.equal(await page.locator('.gantt-row').count(), 4);
   assert.equal(await page.locator('.glass-item').count(), 3);
@@ -136,15 +139,246 @@ await step('auto-planner applies a schedule', async () => {
   await page.locator('.toast:has-text("study blocks added")').waitFor();
 });
 
-await step('DSA tracker records a solved problem', async () => {
+const problemRows = page.locator('.dp-row:not(.dp-head)');
+const confirmBox = page.locator('[role="alertdialog"]');
+await step('DSA tracker adds a problem from a pasted link, with a solution, a first attempt and a mistake', async () => {
   await go('dsa');
-  await page.locator('button:has-text("Add problem")').click();
-  await dialog.locator('label:has-text("Problem name") input').fill('Valid Parentheses');
-  await dialog.locator('label:has-text("Topics") input').fill('Stack');
-  await dialog.locator('label:has-text("Status") select').selectOption('Solved');
+  await problemRows.first().waitFor();
+  assert.match(await page.locator('.problem-stats').innerText(), /3 \/ 9 solved/);
+  await page.locator('.page-head button:has-text("Add problem")').click();
+  await dialog.locator('label:has-text("Problem link") input').fill('https://leetcode.com/problems/valid-parentheses/description/');
+  assert.equal(await dialog.locator('label:has-text("Problem name") input').inputValue(), 'Valid Parentheses', 'the name is read from the link');
+  assert.equal(await dialog.locator('label:has-text("Platform") input').inputValue(), 'LeetCode');
+  await dialog.locator('input[aria-label="Topics"]').fill('Stack');
+  await dialog.locator('input[aria-label="Topics"]').press('Enter');
+  await dialog.locator('.tag-chip:has-text("Stack")').waitFor();
+  await dialog.locator('[role="tab"]:has-text("Solution")').click();
+  await dialog.locator('select[aria-label="Language"]').selectOption('Python');
+  await dialog.locator('textarea[aria-label="Solution code"]').fill('def isValid(s):\n    stack = []\n    return not stack');
+  assert.ok(await dialog.locator('.code-edit .hljs-keyword').count() >= 2, 'code is coloured as you type');
+  await dialog.locator('[role="tab"]:has-text("Attempt")').click();
+  await dialog.locator('label.check:has-text("Log an attempt")').click();
+  await dialog.locator('label:has-text("Minutes spent") input').fill('18');
+  await dialog.locator('.confidence button:has-text("4")').click();
+  await dialog.locator('label:has-text("Key insight") textarea').fill('Push openers, pop on a matching closer.');
+  await dialog.locator('button:has-text("Add a mistake")').click();
+  await dialog.locator('input[aria-label="Mistake 1"]').fill('Forgot the empty stack check');
+  await dialog.locator('[role="tab"]:has-text("Revision")').click();
+  assert.match(await dialog.locator('.plan-options [aria-checked="true"]').innerText(), /Automatically/);
   await dialog.locator('button:has-text("Save problem")').click();
-  await page.locator('.problem-row:has-text("Valid Parentheses")').waitFor();
-  assert.match(await page.locator('.problem-stats').innerText(), /2 \/ 5 solved/);
+  await page.locator('.toast:has-text("Problem added")').waitFor();
+  const row = problemRows.filter({ hasText: 'Valid Parentheses' });
+  assert.match(await row.innerText(), /Solved[\s\S]*Stack[\s\S]*Tomorrow/, 'solved from the attempt, with the first review tomorrow');
+  assert.match(await page.locator('.problem-stats').innerText(), /4 \/ 10 solved/);
+  assert.equal(await page.locator('.dsa-tabs a[data-tab="mistakes"] small').innerText(), '3', 'the mistake went to the mistake notebook');
+});
+
+await step('Save & add another keeps the form open, and a half-filled form asks before closing', async () => {
+  await page.locator('.page-head button:has-text("Add problem")').click();
+  const name = dialog.locator('label:has-text("Problem name") input');
+  await dialog.locator('button:has-text("Save problem")').click();
+  await dialog.locator('.error:has-text("Give the problem a name")').waitFor();
+  await name.fill('Min Stack');
+  await dialog.locator('button:has-text("Save & add another")').click();
+  await page.locator('.toast:has-text("Problem added")').waitFor();
+  assert.equal(await name.inputValue(), '', 'the form is ready for the next problem');
+  await name.fill('Half typed');
+  await page.keyboard.press('Escape');
+  await confirmBox.locator('button:has-text("Keep editing")').click();
+  assert.equal(await name.inputValue(), 'Half typed');
+  await dialog.locator('button[aria-label="Close"]').click();
+  await confirmBox.locator('button:has-text("Discard")').click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await problemRows.filter({ hasText: 'Half typed' }).count(), 0);
+  assert.equal(await problemRows.filter({ hasText: 'Min Stack' }).count(), 1);
+});
+
+await step('problems can be filtered, saved as a view, shown in chosen columns and changed together', async () => {
+  await page.locator('.view-chips > button:has-text("To solve")').click();
+  assert.equal(await problemRows.count(), 5);
+  await page.locator('.toolbar button:has-text("Filters")').click();
+  await page.locator('.filter-panel button.pick:has-text("Hard")').click();
+  assert.equal(await problemRows.count(), 2);
+  await page.locator('.view-chips > button[aria-label="Save this view"]').click();
+  await page.locator('.save-pop input').fill('Hard ones to solve');
+  await page.locator('.save-pop button:has-text("Save view")').click();
+  await page.locator('.toast:has-text("View saved")').waitFor();
+  await page.locator('.view-chips > button:has-text("All")').click();
+  assert.equal(await problemRows.count(), 11);
+  await page.locator('.saved-view button:has-text("Hard ones to solve")').click();
+  assert.equal(await problemRows.count(), 2);
+  await page.locator('.toolbar button:has-text("Columns")').click();
+  await page.locator('.column-pop label:has-text("Solve method") input').check();
+  await page.keyboard.press('Escape');
+  assert.match(await page.locator('.dp-head').innerText(), /Solve method/);
+  await page.locator('.dp-head input[type="checkbox"]').check();
+  await page.locator('.bulk-bar select').selectOption('Attempting');
+  await page.locator('.toast:has-text("Status updated · 2 problems")').waitFor();
+  assert.equal(await problemRows.filter({ hasText: 'Attempting' }).count(), 2);
+  await page.locator('.bulk-bar input').fill('Two pointers again');
+  await page.locator('.bulk-bar input').press('Enter');
+  await page.locator('.toast:has-text("added · 2 problems")').waitFor();
+  await page.locator('.bulk-bar button:has-text("Clear")').click();
+  await page.locator('.toolbar input[type="search"]').fill('two pointers again');
+  assert.equal(await problemRows.count(), 2, 'search reaches topics');
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.saved-view button:has-text("Hard ones to solve")').waitFor();
+  assert.match(await page.locator('.dp-head').innerText(), /Solve method/, 'columns are remembered');
+  assert.equal(await problemRows.count(), 11, 'every problem was saved');
+});
+
+await step('a problem page times a solve, carries the time into the attempt and keeps every attempt', async () => {
+  await page.locator('.dp-name a:has-text("Trapping Rain Water")').click();
+  await page.locator('.dp-hero h1:has-text("Trapping Rain Water")').waitFor();
+  assert.equal(await page.locator('aside .numbers div:has-text("Attempts") dd').innerText(), '2');
+  await page.locator('.watch-card button:has-text("Start solving")').click();
+  await page.waitForTimeout(2200);
+  await go('dashboard');
+  await page.locator('.watch-float:has-text("Trapping Rain Water")').waitFor();
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.watch-float .float-clock').click();
+  await page.locator('.watch-card[data-running="true"]').waitFor();
+  await page.locator('.watch-card button:has-text("Log attempt")').click();
+  assert.ok(Number(await dialog.locator('label:has-text("Seconds") input').inputValue()) >= 2, 'the stopwatch kept running through the page change and the reload');
+  await dialog.locator('label:has-text("Help used") select').selectOption('Hint');
+  assert.match(await dialog.locator('.method-line').innerText(), /solved with a hint/);
+  assert.match(await dialog.locator('label:has-text("Status after this attempt") select option').first().innerText(), /Suggested · Solved/);
+  await dialog.locator('button[type="submit"]').click();
+  await page.locator('.toast:has-text("Attempt logged")').waitFor();
+  assert.equal(await page.locator('.watch-time').innerText(), '0:00', 'logging the attempt clears the stopwatch');
+  await page.locator('.dp-tabs button:has-text("Attempts")').click();
+  assert.equal(await page.locator('.timeline li').count(), 3);
+  assert.match(await page.locator('.dp-hero .st').innerText(), /Solved/);
+  assert.match(await page.locator('.rev-card').innerText(), /Tomorrow/, 'solving it scheduled the first review');
+  await page.locator('.timeline li').first().locator('button[aria-label^="Edit the attempt"]').click();
+  await dialog.locator('.choice button:has-text("Stuck")').click();
+  await dialog.locator('button[type="submit"]').click();
+  await page.locator('.toast:has-text("Attempt updated")').waitFor();
+  assert.equal(await page.locator('.timeline li').count(), 3, 'editing does not add an attempt');
+  assert.match(await page.locator('.dp-hero .st').innerText(), /Stuck/);
+  await page.locator('.dp-tabs button:has-text("Solutions")').click();
+  await page.locator('button:has-text("Add a solution")').click();
+  await dialog.locator('label:has-text("Solution name") input').fill('Two pointers');
+  await dialog.locator('textarea[aria-label="Solution code"]').fill('int trap(vector<int>& height) { return 0; }');
+  await dialog.locator('button:has-text("Save solution")').click();
+  await page.locator('text=Solutions are folded away').waitFor();
+  await page.locator('button:has-text("Show 1 solution")').click();
+  await page.locator('.solution-card .code-view').waitFor();
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.dp-tabs button:has-text("Attempts")').click();
+  assert.equal(await page.locator('.timeline li').count(), 3, 'attempts are saved');
+});
+
+await step('Ctrl+K opens a problem', async () => {
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('number of islands');
+  await page.keyboard.press('Enter');
+  await page.locator('.dp-hero h1:has-text("Number of Islands")').waitFor();
+  assert.match(await page.locator('.dp-hero .st').innerText(), /Mastered/);
+  assert.equal(await page.locator('.goal-list li[data-done="true"]').count(), 3);
+});
+
+await step('revision hides the solution until asked, reschedules by rating and ticks the planner block', async () => {
+  await go('dsa/revision');
+  assert.match(await page.locator('.rev-stats').innerText(), /due now\s*2/i);
+  await page.locator('.page-head a:has-text("Start review")').click();
+  await page.locator('.session-card h1:has-text("Coin Change")').waitFor();
+  assert.equal(await page.locator('.session-card .code-view').count(), 0, 'the solution is hidden');
+  assert.equal(await page.locator('.session-card .pill.pattern').count(), 0, 'and so are the hints');
+  assert.match(await page.locator('.rate-row').innerText(), /Forgot\s*1 day\s*Hard\s*1 day\s*Good\s*3 days\s*Easy\s*7 days/);
+  await page.locator('button:has-text("Show my solution")').click();
+  await page.locator('.session-card .code-view').waitFor();
+  await page.locator('.rate-row button:has-text("Good")').click();
+  await page.locator('.toast:has-text("Back in 3 days")').waitFor();
+  await page.locator('.session-card h1:has-text("Best Time to Buy and Sell Stock")').waitFor();
+  await page.keyboard.press('1');
+  await page.locator('text=Session complete · 2 reviews').waitFor();
+  await page.locator('a:has-text("Back to revision")').click();
+  assert.match(await page.locator('.rev-stats').innerText(), /due now\s*0[\s\S]*reviewed today\s*2/i);
+  await go('planner');
+  const block = page.locator('.task-row', { hasText: 'DSA revision' });
+  await block.filter({ hasText: '2 reviewed' }).waitFor();
+  assert.equal(await block.count(), 1, 'one revision block per day');
+  assert.equal(await block.locator('.checkbox').getAttribute('aria-pressed'), 'true');
+});
+
+await step('DSA notebook has folders, templates, links both ways, favorites and a trash', async () => {
+  await go('dsa/notebook');
+  await page.locator('.nb .tiptap').waitFor();
+  assert.equal(await page.locator('.nb-list .note-item').count(), 2);
+  assert.equal(await page.locator('.nb .tiptap pre .hljs-keyword').count() > 0, true, 'code in notes is coloured');
+  await page.locator('.nb-side button[aria-label="New folder"]').click();
+  await page.locator('.nb-naming input').fill('Graphs');
+  await page.locator('.nb-naming input').press('Enter');
+  await page.locator('.nb-scope.selected:has-text("Graphs")').waitFor();
+  await page.locator('.page-head button:has-text("New note")').click();
+  await page.locator('.template-row:has-text("Algorithm")').click();
+  await page.locator('.nb .tiptap h2:has-text("Complexity")').waitFor();
+  assert.equal(await page.locator('select[aria-label="Folder"] option:checked').innerText(), 'Graphs', 'a new note lands in the open folder');
+  await page.locator('.note-title').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('Dijkstra notes');
+  assert.equal(await page.locator('.note-title').inputValue(), 'Dijkstra notes', 'a title can be typed word by word');
+  await page.locator('.nb-links summary').click();
+  await page.locator('select[aria-label="Link a problem"]').selectOption({ label: 'Number of Islands' });
+  await page.locator('select[aria-label="Link another note"]').selectOption({ label: 'Sliding window' });
+  await page.locator('.nb-editor button[aria-label="Add to favorites"]').click();
+  await page.locator('.nb-links .tag-chip a:has-text("Sliding window")').click();
+  await page.locator('.link-group:has-text("Linked from") a:has-text("Dijkstra")').click();
+  assert.equal(await page.locator('.note-title').inputValue(), 'Dijkstra notes');
+  await page.locator('.nb-links .tag-chip a:has-text("Number of Islands")').click();
+  await page.locator('.dp-tabs button:has-text("Notes")').click();
+  await page.locator('.mistake-line:has-text("Dijkstra")').click();
+  await page.locator('.nb-editor button[aria-label="Move Dijkstra notes to the trash"]').click();
+  await page.locator('.toast:has-text("Moved to the trash")').waitFor();
+  await page.locator('.nb-trash button').click();
+  await page.locator('.nb-list .note-item:has-text("Dijkstra")').click();
+  await page.locator('.nb-editor button:has-text("Restore")').click();
+  await page.locator('.nb-side button:has-text("Favorites")').click();
+  await page.locator('.nb-list .note-item:has-text("Dijkstra")').waitFor();
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.nb-scope:has-text("Graphs")').waitFor();
+  assert.equal(await page.locator('.nb-list .note-item').count(), 3, 'notes are saved');
+});
+
+await step('mistake notebook records a slip, counts repeats and marks it fixed', async () => {
+  await go('dsa/mistakes');
+  assert.equal(await page.locator('.mistake-card').count(), 3);
+  await page.locator('.page-head button:has-text("Add mistake")').click();
+  await dialog.locator('label:has-text("What went wrong") input').fill('Read the constraints too late');
+  await dialog.locator('label:has-text("The right idea") textarea').fill('Constraints first, then the approach.');
+  await dialog.locator('button:has-text("Save mistake")').click();
+  const card = page.locator('.mistake-card', { hasText: 'Read the constraints too late' });
+  await card.locator('button:has-text("It happened again")').click();
+  await card.locator('.pill:has-text("2 times")').waitFor();
+  await card.locator('button:has-text("Mark as fixed")').click();
+  await card.waitFor({ state: 'detached' });
+  await page.locator('.choice button:has-text("Fixed")').click();
+  await card.waitFor();
+});
+
+await step('a backup carries the DSA records and restores them', async () => {
+  await go('settings');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('button:has-text("Export backup")').click()]);
+  const file = await download.path();
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual([saved.dsa.problems.length, saved.dsa.notes.length, saved.dsa.mistakes.length, saved.dsa.folders.length, saved.dsa.settings.length], [11, 3, 4, 3, 1]);
+  assert.ok(saved.dsa.attempts.length >= 13 && saved.courses.length >= 4, 'attempts and the rest of the workspace are in the same file');
+  await go('dsa');
+  const row = problemRows.filter({ hasText: 'Min Stack' });
+  await row.hover();
+  await row.locator('button[aria-label="Delete Min Stack"]').click();
+  await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
+  await row.waitFor({ state: 'detached' });
+  await go('settings');
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await page.locator('.toast:has-text("Backup restored")').waitFor();
+  await go('dsa');
+  await row.waitFor();
+  assert.equal(await problemRows.count(), 11);
 });
 
 await step('resources are saved and searchable', async () => {
@@ -262,12 +496,14 @@ await step('courses, plans, tasks, notes, problems, resources and quizzes can be
   assert.equal(await page.locator('.note-item').count(), notes - 1);
 
   await go('dsa');
-  const problems = await page.locator('.problem-row').count();
-  await page.locator('.problem-row:not(.muted) button.min-w-0').first().click();
+  const problems = await problemRows.count();
+  await page.locator('.dp-name a').first().click();
+  await page.locator('.dp-hero button:has-text("Edit")').click();
   await dialog.locator('button[aria-label="Delete this problem"]').click();
-  await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete', exact: true }).click();
-  await dialog.waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.problem-row').count(), problems - 1);
+  await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.locator('.toast:has-text("Problem deleted")').waitFor();
+  await problemRows.first().waitFor();
+  assert.equal(await problemRows.count(), problems - 1, 'deleting from the problem page returns to the list');
 
   for (const route of ['resources', 'quizzes']) {
     await go(route);
@@ -277,6 +513,61 @@ await step('courses, plans, tasks, notes, problems, resources and quizzes can be
     assert.equal(await page.locator('.course-grid > .card').count(), cards - 1, `${route} item deleted`);
   }
 });
+
+// A personal workspace saved by the previous version keeps its problems inside the workspace document.
+const oldContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const old = await oldContext.newPage();
+old.setDefaultTimeout(12000);
+old.on('pageerror', e => errors.push(String(e)));
+const oldProblem = (id, title, status, extra = {}) => ({ id, title, url: '', platform: 'LeetCode', topics: 'Arrays, Hashing', difficulty: 'Easy', status,
+  approach: '', solution: '', time: '', space: '', lesson: '', review: '', solved: '', ...extra });
+const oldWorkspace = {
+  format: 1, sample: false, name: 'Returning learner', theme: 'light', accent: '#b4532a', autoplay: true, speed: 1, daily: 90, weekly: 10,
+  timer: { focus: 25, short: 5, long: 15, every: 4, auto: false, sound: true, notify: false },
+  courses: [], categories: [], links: [], quizzes: [], tasks: [], notes: [], log: {},
+  problems: [
+    oldProblem('old-two-sum', 'Two Sum', 'Solved', { solved: '2026-11-02', approach: 'Look up the complement.', solution: 'unordered_map<int, int> seen;', time: 'O(n)' }),
+    oldProblem('old-search', 'Binary Search', 'Revisit', { review: '2026-11-20' }),
+  ],
+};
+await step('problems from the previous version move into the new tracker once, with nothing invented', async () => {
+  await old.goto(`${base}/?home`, { waitUntil: 'networkidle' });
+  await old.evaluate(workspace => new Promise((resolve, reject) => {
+    localStorage.setItem('studyos.mode', 'mine');
+    const open = indexedDB.open('keyval-store');
+    open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const write = open.result.transaction('keyval', 'readwrite');
+      write.objectStore('keyval').put({ version: 1, data: workspace }, 'studyos.v1.mine');
+      write.oncomplete = () => resolve();
+      write.onerror = () => reject(write.error);
+    };
+  }), oldWorkspace);
+  await old.goto(`${base}/app#dsa`, { waitUntil: 'networkidle' });
+  const rows = old.locator('.dp-row:not(.dp-head)');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.filter({ hasText: 'Binary Search' }).innerText(), /Needs Revision[\s\S]*days late/, 'the old status and review date are kept');
+  assert.equal(await old.locator('.dsa-tabs a[data-tab="revision"] small').innerText(), '1');
+  await old.locator('.dp-name a:has-text("Two Sum")').click();
+  await old.locator('.dp-tabs button:has-text("Solutions")').click();
+  assert.match(await old.locator('.code-view pre').innerText(), /unordered_map<int, int> seen;/);
+  await old.locator('.dp-tabs button:has-text("Attempts")').click();
+  await old.locator('text=No attempts logged yet').waitFor();
+  assert.match(await old.locator('.dp-page .notice').innerText(), /Marked as solved on Nov 2(, 2026)? without a recorded attempt[\s\S]*old tracker/);
+  assert.match(await old.locator('.dp-layout aside').innerText(), /Solved before tracking/);
+  // Deleting a moved problem is final: the old list does not bring it back on the next visit.
+  await old.locator('.dp-hero button:has-text("Edit")').click();
+  await old.locator('[role="dialog"] button[aria-label="Delete this problem"]').click();
+  await old.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete', exact: true }).click();
+  await rows.first().waitFor();
+  await old.waitForTimeout(400);
+  await old.reload({ waitUntil: 'networkidle' });
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 1);
+}, old);
+await oldContext.close();
 
 // A stand-in for the YouTube IFrame API makes player integration deterministic and offline.
 const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

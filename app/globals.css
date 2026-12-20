@@ -557,13 +557,6 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .week-line small { width: 52px; color: var(--muted); }
 .problem-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 26px; }
 .problem-stats small { font-size: 12px; color: var(--muted); }
-.problem-row { display: grid; grid-template-columns: minmax(0,1fr) 14% 15% 15% minmax(112px, max-content); align-items: center; gap: 10px; padding: 14px 0; font-size: 13px; }
-.problem-row:first-child { font-weight: 540; font-size: 12px; padding-top: 0; }
-.problem-row + .problem-row { border-top: 1px solid var(--line); }
-.problem-row:last-child { padding-bottom: 0; }
-.problem-row b { font-size: 14px; margin-bottom: 3px; }
-.problem-row button:hover b { color: var(--accent); }
-.problem-row .row { justify-content: flex-end; }
 .quiz-option { width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .quiz-option:hover { background: var(--soft); }
 .quiz-option.selected { background: var(--wash); border-color: var(--accent); color: var(--accent); }
@@ -580,8 +573,6 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
   .class-grid.no-left .class-notes { grid-column: 1; }
   .class-grid.no-right .lecture-pane { display: none; }
   .class-grid.no-right .video-pane { grid-column: 1; }
-  .problem-row { grid-template-columns: minmax(0,1fr) 16% 18% minmax(108px, max-content); }
-  .problem-row > :nth-child(4) { display: none; }
 }
 @media (max-width: 1180px) {
   .global-search { min-width: auto; }
@@ -658,10 +649,6 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
   .heat-grid span:nth-child(-n+238) { display: none; }
   .calendar { gap: 3px; }
   .day-cell { min-height: 54px; border-radius: 9px; }
-  .problem-row:first-child { display: none; }
-  .problem-row { grid-template-columns: minmax(0,1fr) auto; row-gap: 7px; }
-  .problem-row > :first-child { grid-column: 1 / span 2; }
-  .problem-row > .row { grid-column: 2; grid-row: 1; }
   .modal-layer { padding: 0; align-items: end; }
   .modal { border-radius: 22px 22px 0 0; padding: 22px 18px 28px; max-height: 94dvh; overflow-y: auto; }
   .commands { align-self: start; border-radius: 0 0 20px 20px; }
@@ -1005,9 +992,9 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 :root[data-theme=dark] .btn.danger-solid { background: #d92d20; }
 @media (max-width: 760px) { .confirm-actions .btn { flex: 1; } }
 /* In dense rows the delete icon shows on hover or keyboard focus, and always on touch screens. */
-:is(.task-row, .problem-row) .delete-btn { opacity: 0; }
-:is(.task-row, .problem-row):is(:hover, :focus-within) .delete-btn { opacity: 1; }
-@media (hover: none) { :is(.task-row, .problem-row) .delete-btn { opacity: 1; } }
+.task-row .delete-btn { opacity: 0; }
+.task-row:is(:hover, :focus-within) .delete-btn { opacity: 1; }
+@media (hover: none) { .task-row .delete-btn { opacity: 1; } }
 .note-actions { gap: 2px; }
 .plan-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); flex-shrink: 0; }
 .plan-row .btn { flex-shrink: 0; }
@@ -1023,6 +1010,34 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .order-row > .lucide:first-child { width: 16px; color: var(--muted); }
 .order-step { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
   background: var(--tone); color: #fff; font-size: 12.5px; font-weight: 650; }
+
+/* Checklists and tables in notes */
+.tiptap ul[data-type=taskList] { list-style: none; padding-left: 2px; }
+.tiptap ul[data-type=taskList] li { display: flex; align-items: flex-start; gap: 9px; }
+.tiptap ul[data-type=taskList] li > label { flex-direction: row; margin-top: 5px; }
+.tiptap ul[data-type=taskList] li > div { flex: 1; min-width: 0; }
+.tiptap ul[data-type=taskList] li[data-checked=true] > div { color: var(--muted); text-decoration: line-through; }
+.tiptap .tableWrapper { overflow-x: auto; }
+.tiptap table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; font-size: 13.5px; }
+.tiptap th, .tiptap td { min-width: 60px; padding: 7px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.tiptap th { background: var(--soft); font-weight: 600; }
+.tiptap .selectedCell { background: var(--wash); }
+
+/* DSA pieces that show outside the DSA screens: the practice stopwatch and the save alert */
+.watch-float { position: fixed; right: 20px; bottom: 20px; z-index: 25; display: flex; align-items: center; gap: 4px; max-width: min(300px, calc(100vw - 24px));
+  padding: 7px 8px 7px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--glass); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), var(--shadow-lg); animation: move-in .25s ease both; }
+.watch-float .float-clock { min-width: 0; }
+.watch-float .float-clock small { display: block; max-width: 170px; }
+.watch-float[data-running=false] .float-clock small { color: var(--muted); }
+body:has(.timer-float) .watch-float { bottom: 84px; }
+.sync-alert.second { bottom: 84px; }
+.confirm-icon.calm { color: var(--accent); background: var(--wash); }
+.dsa-wait { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 64px 20px; color: var(--muted); }
+@media (max-width: 760px) {
+  .watch-float { right: 12px; bottom: 12px; }
+  body:has(.timer-float) .watch-float { bottom: 74px; }
+}
 
 /* ---------- Home page (public, at "/") ---------- */
 html:has(.lp) { scroll-behavior: smooth; scroll-padding-top: 92px; }

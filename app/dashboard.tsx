@@ -15,6 +15,8 @@ import { useStudy } from './workspace';
 import { Empty, Header, IconButton, Meter, NewCourse, tone } from './ui';
 import { kinds } from './planner';
 import { PlayPause, phaseNames, useTimer } from './timer';
+import { isRevisionTask } from '@/lib/dsa';
+import { useDsaSummary } from './dsa/store';
 
 // A twisted toroidal surface drawn as overlapping slices, independent of screen resolution.
 export const Orbit = memo(function Orbit({ variant = 0 }: { variant?: number }) {
@@ -87,6 +89,7 @@ const byTime = (a: Task, b: Task) => (a.time || 'Z').localeCompare(b.time || 'Z'
 function useOpenTask() {
   const { data, go, show } = useStudy();
   return (t: Task) => {
+    if (isRevisionTask(t)) return go('dsa/revision');
     const { course, lesson } = locate(data, t.lesson);
     if (!course || !lesson) return show({ kind: 'task', id: t.id });
     const at = t.end ? Math.max(t.start, lesson.position < t.end ? lesson.position : 0) : undefined;
@@ -105,6 +108,7 @@ function status(t: Task, minute: number, next?: string) {
 }
 function TodayCard() {
   const { data, today, change, go, show } = useStudy();
+  const dsa = useDsaSummary();
   const open = useOpenTask();
   const now = useClock();
   const minute = now.getHours() * 60 + now.getMinutes();
@@ -113,8 +117,8 @@ function TodayCard() {
   const done = tasks.filter(t => t.done).length;
   // DSA problems whose review date has arrived, then lectures flagged for revision.
   const reviews = [
-    ...data.problems.filter(p => p.review && p.review <= today && p.status !== 'Solved').map(p => ({
-      key: p.id, title: p.title, meta: `DSA review · ${p.difficulty}`, color: 'var(--gold)', open: () => show({ kind: 'problem', id: p.id }) })),
+    ...dsa.due.map(p => ({
+      key: p.id, title: p.title, meta: `DSA review · ${p.difficulty}`, color: 'var(--gold)', open: () => go(`dsa/revision/session/${p.id}`) })),
     ...data.courses.flatMap(c => c.lessons.filter(l => l.revise).map(l => ({
       key: l.id, title: l.title, meta: `Revise · ${c.name}`, color: 'var(--accent)', open: () => go(`learn/${c.id}/${l.id}`) }))),
   ].slice(0, 3);
@@ -146,16 +150,17 @@ function TodayCard() {
 // Where the week's learning time went, as a segmented bar.
 export function TimeAnalytics() {
   const { data, today } = useStudy();
+  const dsa = useDsaSummary();
   const days = Array.from({ length: 7 }, (_, i) => shift(today, i - 6));
   const { segments, total } = breakdown(data, days);
   const lessons = data.courses.flatMap(c => c.lessons).filter(l => l.finished && l.finished >= days[0]).length;
-  const solved = data.problems.filter(p => p.solved && p.solved >= days[0]).length;
+  const solved = dsa.solved.filter(day => day >= days[0]).length;
   const week = Array.from({ length: 7 }, (_, i) => shift(monday(today), i)).reduce((n, d) => n + studied(data, d), 0);
   return <section className="card pad analytics-card">
     <div className="analytics-top">
       <div><small className="eyebrow">Learning time · last 7 days</small><strong className="big-number">{duration(total)}</strong></div>
       <div className="stat-chips row wrap"><span><BookOpenCheck />{lessons} lessons done</span><span><CodeXml />{solved} solved</span>
-        <span><Flame />{streak(data, today)} day streak</span></div>
+        <span><Flame />{streak(data, today, dsa.days)} day streak</span></div>
       <div className="goal-inline"><div className="row spread"><small>Weekly goal</small><b>{duration(week)} / {data.weekly}h</b></div>
         <Meter value={100 * week / (data.weekly * 3600)} /></div>
     </div>
@@ -276,11 +281,12 @@ function FocusDial() {
 // GitHub/LeetCode-style contribution calendar of study activity.
 export function ActivityCalendar() {
   const { data, today, go } = useStudy();
+  const dsa = useDsaSummary();
   const [weeks, setWeeks] = useState<30 | 52>(52);
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const active = useMemo(() => activeDays(data), [data]);
+  const active = useMemo(() => activeDays(data, dsa.days), [data, dsa.days]);
   const start = shift(monday(today), -(weeks - 1) * 7);
   const columns = Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => shift(start, w * 7 + d)));
   const count = columns.flat().filter(d => d <= today && active.has(d)).length;
@@ -302,7 +308,7 @@ export function ActivityCalendar() {
   }, [weeks]);
   return <section className="card pad activity-card" style={{ '--cell': weeks === 52 ? '15px' : '21px' } as CSSProperties}>
     <div className="row spread wrap"><div><h2>Activity</h2><small className="muted">{count} active day{count === 1 ? '' : 's'} in the last {weeks === 52 ? '12 months' : '30 weeks'}</small></div>
-      <div className="row wrap streak-stats"><span>Current streak <b>{streak(data, today)} days</b></span><span>Longest streak <b>{longestStreak(active)} days</b></span>
+      <div className="row wrap streak-stats"><span>Current streak <b>{streak(data, today, dsa.days)} days</b></span><span>Longest streak <b>{longestStreak(active)} days</b></span>
         <div className="segmented small">{([[30, '30 weeks'], [52, 'Year']] as const).map(([n, label]) =>
           <button key={n} className={weeks === n ? 'selected' : ''} onClick={() => setWeeks(n)}>{label}</button>)}</div></div></div>
     <div className="calendar-wrap" ref={wrap} onMouseLeave={() => setTip(null)}>
@@ -342,11 +348,12 @@ function Metric({ icon: Icon, value, title, color, values }: {
 }
 function Metrics() {
   const { today, data, go } = useStudy();
+  const dsa = useDsaSummary();
   const dates = Array.from({ length: 7 }, (_, i) => shift(today, i - 6));
   const times = dates.map(d => studied(data, d));
   const lessons = data.courses.flatMap(c => c.lessons);
   const arr = dates.map(d => lessons.filter(l => l.finished === d).length);
-  const probs = dates.map(d => data.problems.filter(p => p.solved === d).length);
+  const probs = dates.map(d => dsa.solved.filter(day => day === d).length);
   const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
   return <button className="card metrics" title="Last 7 days · Open analytics" onClick={() => go('analytics')}>
     <Metric title="Study time" value={duration(sum(times))} icon={Clock3} color="var(--accent)" values={times} />
@@ -397,6 +404,7 @@ export function Dashboard() {
 }
 export function Analytics() {
   const { data, today } = useStudy();
+  const dsa = useDsaSummary();
   const [range, select] = useState(14);
   const points = Array.from({ length: range }, (_, i) => {
     const date = shift(today, i + 1 - range);
@@ -415,7 +423,7 @@ export function Analytics() {
           {['Study', 'Focus', 'Video'].map((key, i) => <Area key={key} type="monotone" dataKey={key} stroke={['var(--accent)', 'var(--good)', 'var(--muted)'][i]}
             fill={i ? 'none' : 'var(--wash)'} strokeWidth={2} strokeDasharray={i === 2 ? '4 4' : undefined} />)}
         </AreaChart></ResponsiveContainer></div>
-        <div className="row wrap muted"><span className="streak"><Flame />{streak(data, today)} day streak</span> · {duration(total)} total study time · {data.tasks.filter(t => t.done).length} tasks completed</div>
+        <div className="row wrap muted"><span className="streak"><Flame />{streak(data, today, dsa.days)} day streak</span> · {duration(total)} total study time · {data.tasks.filter(t => t.done).length} tasks completed</div>
       </section>
       <TimeAnalytics />
       <ActivityCalendar />

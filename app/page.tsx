@@ -62,9 +62,9 @@ const features: { icon: LucideIcon; title: string; points: string[] }[] = [
     'Focus time counted in your stats',
   ] },
   { icon: CodeXml, title: 'Practice', points: [
-    'DSA tracker with difficulty, status, topics and platform', 'Record your approach, solution and complexity',
-    'Review dates bring problems back', 'Quizzes you write yourself or generate with AI',
-    'Scores, explanations and attempt history',
+    'DSA tracker with saved views, filters and the columns you choose', 'Several solutions per problem, with highlighted code',
+    'Every attempt kept, timed by a stopwatch that survives a refresh', 'Spaced revision that hides the solution until you ask',
+    'A mistake notebook and a DSA notebook with templates', 'Quizzes you write yourself or generate with AI',
   ] },
   { icon: ChartNoAxesCombined, title: 'Progress you can see', points: [
     'Dashboard with Continue learning and today’s tasks', 'A timeline of today’s schedule',

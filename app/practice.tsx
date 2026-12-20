@@ -1,101 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
 import {
-  ArrowRight, ArrowUpRight, BookOpenCheck, Check, ChevronRight, CircleHelp, CodeXml, ExternalLink,
+  ArrowRight, ArrowUpRight, BookOpenCheck, Check, CircleHelp,
   FolderOpen, Link2, Pencil, Plus, Sparkles, Star, X,
 } from 'lucide-react';
-import {
-  difficulties, id, includes, locate, statuses, type Link, type Problem, type Question, type Quiz,
-} from '@/lib/study';
+import { id, includes, type Link, type Question, type Quiz } from '@/lib/study';
 import { useStudy } from './workspace';
-import { CategorySelect, DeleteButton, Empty, Filter, FormFoot, Header, IconButton, LessonSelect, Meter, Modal } from './ui';
-
-export function Problems() {
-  const { data, show, today, change, notify } = useStudy();
-  const [query, search] = useState('');
-  const [status, pickStatus] = useState('');
-  const [difficulty, pickDifficulty] = useState('');
-  const [topic, pickTopic] = useState('');
-  const topics = Array.from(new Set(data.problems.flatMap(p => p.topics.split(',').map(v => v.trim()).filter(Boolean))));
-  const rows = data.problems.filter(p => includes(query, p.title, p.topics, p.platform) && (!status ||
-    (status === 'Due' ? p.review && p.review <= today : p.status === status)) && (!difficulty || p.difficulty === difficulty)
-    && (!topic || p.topics.split(',').map(s => s.trim()).includes(topic)));
-  const solved = data.problems.filter(p => p.status === 'Solved');
-  return <div className="page"><Header title="DSA tracker" subtitle="Your problem log, solutions and review dates."
-    actions={<button className="btn primary" onClick={() => show({ kind: 'problem' })}><Plus />Add problem</button>} />
-    <div className="card pad problem-stats mb-5">
-      {['All problems', ...difficulties].map((k, i) => {
-        const total = i ? data.problems.filter(p => p.difficulty === k).length : data.problems.length;
-        const done = i ? solved.filter(p => p.difficulty === k).length : solved.length;
-        return <div key={k}><div className="row spread mb-2"><b>{k}</b><small>{done} / {total} solved</small></div>
-          <Meter value={total ? 100 * done / total : 0} color={['var(--ink)', 'var(--good)', 'var(--gold)', 'var(--red)'][i]} /></div>;
-      })}
-    </div>
-    <div className="toolbar"><Filter value={query} set={search} placeholder="Search problems or platforms" />
-      <select aria-label="Topic" value={topic} onChange={e => pickTopic(e.target.value)}><option value="">All topics</option>{topics.map(t => <option key={t}>{t}</option>)}</select>
-      <select aria-label="Difficulty" value={difficulty} onChange={e => pickDifficulty(e.target.value)}><option value="">All difficulties</option>{difficulties.map(d => <option key={d}>{d}</option>)}</select>
-      <select aria-label="Status" value={status} onChange={e => pickStatus(e.target.value)}><option value="">All statuses</option>{statuses.map(d => <option key={d}>{d}</option>)}<option value="Due">Due for review</option></select>
-    </div>
-    <div className="card pad problem-list"><div className="problem-row muted"><span>Problem</span><span>Difficulty</span><span>Status</span><span>Next review</span></div>
-      {rows.map(p => <div className="problem-row" key={p.id}>
-        <button className="min-w-0 text-left" onClick={() => show({ kind: 'problem', id: p.id })}>
-          <b className="cut block">{p.title}</b><small className="muted cut block">{[p.platform, p.topics].filter(Boolean).join(' · ')}</small></button>
-        <span className={`pill ${p.difficulty.toLowerCase()}`}>{p.difficulty}</span>
-        <span className={p.status === 'Solved' ? 'success' : ''}>{p.status}</span>
-        <small className={p.review && p.review <= today ? 'danger' : 'muted'}>{p.review ? format(parseISO(p.review), 'MMM d, yyyy') : '—'}</small>
-        <div className="row">{p.url && <a aria-label="Open problem" className="icon-btn" href={p.url} target="_blank" rel="noreferrer"><ExternalLink /></a>}
-          <IconButton label={`Edit ${p.title}`} icon={Pencil} onClick={() => show({ kind: 'problem', id: p.id })} />
-          <DeleteButton label={`Delete ${p.title}`} title={`Delete “${p.title}”?`} onConfirm={() => {
-            change(d => { d.problems = d.problems.filter(x => x.id !== p.id); });
-            notify('Problem deleted');
-          }} /></div>
-      </div>)}
-      {!rows.length && <Empty title="No problems to show" icon={CodeXml} text="Try different filters or add your next challenge." />}
-    </div>
-  </div>;
-}
-export function ProblemForm() {
-  const { data, change, popup, show, go, today, notify } = useStudy();
-  const initial = data.problems.find(p => p.id === popup?.id);
-  const [p, edit] = useState<Problem>(() => initial || {
-    id: id(), title: '', url: '', topics: '', platform: 'LeetCode', difficulty: 'Easy', status: 'Unattempted',
-    approach: '', solution: '', time: '', space: '', lesson: '', review: '', solved: '',
-  });
-  const patch = (values: Partial<Problem>) => edit({ ...p, ...values });
-  const c = locate(data, p.lesson).course;
-  return <Modal wide title={initial ? 'Problem details' : 'Add problem'}><form className="stack" onSubmit={e => {
-    e.preventDefault();
-    if (!p.title.trim()) return;
-    const problem = { ...p, title: p.title.trim(), solved: p.status === 'Solved' ? p.solved || today : '' };
-    const saved = change(s => {
-      if (initial) Object.assign(s.problems.find(x => x.id === initial.id)!, problem);
-      else s.problems.unshift(problem);
-    });
-    if (saved) show();
-  }}>
-    <label>Problem name<input required maxLength={300} value={p.title} onChange={e => patch({ title: e.target.value })} /></label>
-    <div className="pair"><label>Platform<input maxLength={90} placeholder="LeetCode, Codeforces…" value={p.platform} onChange={e => patch({ platform: e.target.value })} /></label>
-      <label>Problem URL<input type="url" maxLength={4096} pattern="https?://.+" placeholder="https://…" value={p.url} onChange={e => patch({ url: e.target.value })} /></label>
-      <label>Difficulty<select value={p.difficulty} onChange={e => patch({ difficulty: e.target.value as Problem['difficulty'] })}>
-        {difficulties.map(d => <option key={d}>{d}</option>)}</select></label>
-      <label>Status<select value={p.status} onChange={e => patch({ status: e.target.value as Problem['status'] })}>
-        {statuses.map(d => <option key={d}>{d}</option>)}</select></label>
-      <label>Topics<input maxLength={300} placeholder="Arrays, Sorting" value={p.topics} onChange={e => patch({ topics: e.target.value })} /></label>
-      <label>Review on<input type="date" value={p.review} onChange={e => patch({ review: e.target.value })} /></label></div>
-    <LessonSelect value={p.lesson} set={lesson => patch({ lesson })} />
-    {c && <a className="text-link" target="_blank" rel="noreferrer" href={`#learn/${c.id}/${p.lesson}`}>Open linked lecture <ArrowUpRight /></a>}
-    <label>Approach<textarea maxLength={250000} value={p.approach} onChange={e => patch({ approach: e.target.value })} placeholder="Explain the key idea…" /></label>
-    <label>Solution code<textarea className="mono code-input" spellCheck={false} rows={6} maxLength={250000} value={p.solution} onChange={e => patch({ solution: e.target.value })} placeholder="Paste or type your solution…" /></label>
-    <div className="pair"><label>Time complexity<input maxLength={100} value={p.time} placeholder="O(n)" onChange={e => patch({ time: e.target.value })} /></label>
-      <label>Space complexity<input maxLength={100} value={p.space} placeholder="O(1)" onChange={e => patch({ space: e.target.value })} /></label></div>
-    <FormFoot save="Save problem" removeLabel="Delete this problem" remove={initial ? () => {
-      change(d => { d.problems = d.problems.filter(item => item.id !== p.id); });
-      notify('Problem deleted');
-    } : undefined} />
-  </form></Modal>;
-}
+import { CategorySelect, DeleteButton, Empty, Filter, FormFoot, Header, IconButton, Modal } from './ui';
 
 export function Resources() {
   const { data, change, show, notify } = useStudy();

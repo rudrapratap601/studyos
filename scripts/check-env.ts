@@ -61,6 +61,15 @@ async function supabase() {
   if (table.status === 401 || table.status === 403 || body.code === '42501') ok('Supabase database', 'tables exist and are closed to anonymous access');
   else if (table.ok) warn('Supabase database', 'tables exist; re-run supabase.sql to remove anonymous read access (row-level security still protects data)');
   else return bad('Supabase database', body.message || `HTTP ${table.status}`);
+  // The DSA system keeps each record in its own row; projects set up before it need the table added.
+  const records = await fetch(`${url}/rest/v1/study_records?select=id&limit=1`, { headers });
+  const recordsBody = await json(records);
+  if (records.status === 404 || recordsBody.code === 'PGRST205' || recordsBody.code === '42P01') {
+    bad('Supabase DSA table', 'study_records is missing. Run supabase.sql again in the SQL Editor (safe to re-run), or use Copy SQL on the DSA page.');
+  } else if (records.status === 401 || records.status === 403 || recordsBody.code === '42501') {
+    ok('Supabase DSA table', 'study_records exists and is closed to anonymous access');
+  } else if (records.ok) warn('Supabase DSA table', 'study_records exists; re-run supabase.sql to remove anonymous read access');
+  else bad('Supabase DSA table', recordsBody.message || `HTTP ${records.status}`);
   console.log('  Membership is confirmed when you sign in to StudyOS with the user you created.');
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Search, Plus, BookOpen, Check, Trash2, type LucideIcon } from 'lucide-react';
+import { X, Search, Plus, BookOpen, Check, Trash2, CircleAlert, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { pathFor } from '@/lib/study';
 import { useStudy } from './workspace';
@@ -34,6 +34,24 @@ export function DeleteButton({ label, onConfirm, text, title, detail, className 
     </Dialog.Overlay></Dialog.Portal>
   </Dialog.Root>;
 }
+// A yes-or-no question in the same small dialog, for anything that is not a delete button (leaving a half-filled form, for one).
+export function Confirm({ title, detail, action, cancel = 'Cancel', danger = false, onConfirm, onCancel }: {
+  title: string; detail?: ReactNode; action: string; cancel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  return <Dialog.Root open onOpenChange={open => { if (!open) onCancel(); }}>
+    <Dialog.Portal><Dialog.Overlay className="modal-layer" onClick={event => event.stopPropagation()}>
+      <Dialog.Content role="alertdialog" aria-describedby={undefined} className="modal confirm-modal" onClick={event => event.stopPropagation()}>
+        <span className={`confirm-icon ${danger ? '' : 'calm'}`} aria-hidden>{danger ? <Trash2 /> : <CircleAlert />}</span>
+        <Dialog.Title>{title}</Dialog.Title>
+        {detail && <Dialog.Description className="muted">{detail}</Dialog.Description>}
+        <div className="row confirm-actions">
+          <Dialog.Close asChild><button type="button" className="btn">{cancel}</button></Dialog.Close>
+          <button type="button" className={`btn ${danger ? 'danger-solid' : 'primary'}`} onClick={onConfirm}>{action}</button>
+        </div>
+      </Dialog.Content>
+    </Dialog.Overlay></Dialog.Portal>
+  </Dialog.Root>;
+}
 export function Meter({ value, color }: { value: number; color?: string }) {
   return <div role="progressbar" aria-valuenow={Math.min(value, 100)} aria-label="Progress" className="meter">
     <span style={{ width: `${Math.min(value, 100)}%`, backgroundColor: color }} />
@@ -53,11 +71,12 @@ export function NewCourse({ category }: { category?: string }) {
   const { show } = useStudy();
   return <button type="button" className="btn primary" onClick={() => show({ kind: 'course', category })}><Plus />Add course</button>;
 }
-export function Modal({ title, children, wide = false, className = '' }: {
-  title: ReactNode; children: ReactNode; wide?: boolean; className?: string;
+// `onClose` replaces the default of closing the workspace popup, for dialogs that keep their own state or guard unsaved work.
+export function Modal({ title, children, wide = false, className = '', onClose }: {
+  title: ReactNode; children: ReactNode; wide?: boolean; className?: string; onClose?: () => void;
 }) {
   const { show } = useStudy();
-  return <Dialog.Root open onOpenChange={open => { if (!open) show(); }}>
+  return <Dialog.Root open onOpenChange={open => { if (!open) (onClose ?? show)(); }}>
     <Dialog.Portal><Dialog.Overlay className="modal-layer">
       <Dialog.Content aria-describedby={undefined} className={`modal ${wide ? 'wide' : ''} ${className}`}>
         <div className="modal-head"><Dialog.Title>{title}</Dialog.Title>

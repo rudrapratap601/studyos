@@ -36,6 +36,8 @@
   --good: var(--accent-complete);
   --red: var(--danger);
   --gold: var(--warning);
+  /* Not completed is settled, like done, so it is calmer than the red of overdue. */
+  --miss: color-mix(in srgb, var(--danger) 58%, var(--text-secondary));
   --shadow: 0 1px 2px rgb(28 25 23 / 4%);
   --shadow-lg: 0 24px 60px -20px rgb(28 25 23 / 26%), 0 2px 8px rgb(28 25 23 / 5%);
   --ease: cubic-bezier(.22, 1, .36, 1);
@@ -291,10 +293,19 @@ kbd { background: var(--card); border: 1px solid var(--line); border-radius: 5px
 .task-row b { font-weight: 560; font-size: 13.5px; }
 .task-row button:hover b { color: var(--accent); }
 .task-row.finished b { color: var(--muted); text-decoration: line-through; }
+.task-row.missed b { color: var(--muted); }
+/* The words for it, as a small tag after the time. In a narrow row it drops to a line of its own. */
+.task-row.missed small { flex-wrap: wrap; row-gap: 3px; }
+.miss-tag { padding: 1px 7px; border-radius: 6px; white-space: nowrap; font-size: 11px; font-weight: 620; color: var(--miss); background: color-mix(in srgb, var(--miss) 10%, var(--card)); }
+/* What can be done with a planner row sits close together, so the title keeps its room. */
+.task-actions { display: flex; align-items: center; flex-shrink: 0; gap: 1px; }
+.task-actions :is(.icon-btn, .icon-gap) { width: 30px; height: 30px; }
 .task-row small { color: var(--muted); font-size: 12px; font-weight: 420; margin-top: 2px; gap: 5px; }
 .checkbox { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; flex-shrink: 0; border: 1.5px solid color-mix(in srgb, var(--line), var(--muted) 39%); }
 .checkbox:hover { border-color: var(--accent); }
 .checkbox[aria-pressed=true] { color: #fff; background: var(--good); border-color: transparent; }
+/* A task marked not completed carries a cross where the tick would be. */
+.checkbox.crossed { color: var(--miss); background: color-mix(in srgb, var(--miss) 11%, var(--card)); border-color: color-mix(in srgb, var(--miss) 48%, var(--line)); }
 .checkbox svg { width: 12px; height: 12px; stroke-width: 3; }
 .task-icon { height: 29px; width: 29px; background: color-mix(in srgb, var(--tone) 10%, var(--card)); color: var(--tone); border-radius: 9px; }
 .task-icon svg { width: 16px; height: 16px; }
@@ -365,6 +376,23 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .modal:focus { outline: 0; }
 .modal-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 20px; }
 .modal-head h2 { font-size: 21px; }
+/* Popovers: a small panel anchored to its button. The element keeps the browser's display rule, so layout lives on its children.
+   The rule carries no specificity, so a panel's own class sets its size wherever that class is written. */
+:where(.pop) { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); max-height: min(70vh, 460px); overflow: auto;
+  padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: var(--shadow-lg); }
+:where(.pop):popover-open { animation: move-in .16s ease both; }
+/* The three states a task can be in, as a short menu and as a choice in the task form. */
+.state-pop { padding: 6px; }
+.state-menu { display: flex; flex-direction: column; gap: 2px; min-width: 156px; }
+.state-menu button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; color: var(--mid); font-size: 13px; font-weight: 520; text-align: left; }
+.state-menu button:hover { color: var(--ink); background: var(--soft); }
+.state-menu button[aria-pressed=true] { color: var(--ink); font-weight: 620; background: var(--soft); }
+.state-menu .lucide { width: 15px; height: 15px; stroke-width: 2.2; color: var(--muted); }
+.state-menu [data-state=done] .lucide { color: var(--good); }
+.state-menu [data-state=missed] .lucide { color: var(--miss); }
+.state-field { display: flex; flex-direction: column; gap: 7px; color: var(--mid); font-size: 13px; font-weight: 550; }
+.state-field .segmented { width: 100%; }
+.state-field .segmented button { flex: 1 1 auto; padding-inline: 8px; }
 .form-foot { padding-top: 17px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .form-foot .danger { padding-inline: 6px; }
 .scroll-box { max-height: 250px; overflow-y: auto; padding-right: 5px; }
@@ -734,9 +762,10 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .today-title b { font-size: 13.5px; font-weight: 570; }
 .today-title small { margin-top: 2px; font-size: 11.5px; color: var(--muted); }
 .today-row.finished .today-title b { color: var(--muted); text-decoration: line-through; }
+.today-row.missed .today-title b { color: var(--muted); }
 .type-chip { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 650; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, var(--card)); }
 .status { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; font-weight: 600; line-height: 1.3; }
-.status > span { display: flex; align-items: center; gap: 5px; }
+.status > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status small { font-size: 11px; font-weight: 450; color: var(--muted); }
 .status.now { color: var(--accent); }
@@ -745,6 +774,11 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .status.late { color: var(--red); }
 .status.next { color: var(--ink); }
 .status.idle { color: var(--muted); }
+.status.missed { color: var(--miss); }
+/* The status is also where it is changed: it opens the menu of to do, done and not done. */
+button.status { margin: -5px -7px; padding: 5px 7px; border-radius: 9px; }
+button.status:hover, button.status[aria-expanded=true] { background: var(--soft); }
+.status .lucide { width: 11px; height: 11px; margin: 0 -1px 0 -2px; stroke-width: 2.5; color: var(--muted); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 25%, transparent); } }
 
 .reviews { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
@@ -803,6 +837,9 @@ summary { font-size: 14px; color: var(--mid); font-weight: 570; }
 .slot-label.flip { align-items: flex-end; text-align: right; }
 .slot-label small { font-size: 10.5px; color: var(--muted); }
 .slot-label.done { opacity: .6; }
+/* A block marked not completed is hatched: the time was planned and not used. */
+.slot.missed { opacity: .55; box-shadow: none; background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--bg-canvas) 55%, transparent) 5px 7px); }
+.slot-label.missed { opacity: .6; }
 .now-line { position: absolute; top: 4px; bottom: 4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--accent); z-index: 2; }
 .now-line::before { content: ''; position: absolute; top: -3px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 .loose { gap: 7px; }
@@ -890,7 +927,7 @@ button.heat-cell:hover, button.heat-cell:focus-visible { transform: scale(1.22);
 @media (max-width: 760px) {
   .bento > div { grid-column: span 12 !important; }
   .today-head { display: none; }
-  .today-head, .today-row { grid-template-columns: 18px minmax(0, 1fr) 70px; }
+  .today-head, .today-row { grid-template-columns: 18px minmax(0, 1fr) 76px; }
   .type-chip { display: none; }
   .segment small { display: none; }
   .activity-card { --cell: 13px; --gap-cell: 3px; }
@@ -996,10 +1033,13 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 /* The dark theme's red is a light coral; a deeper red keeps white text readable. */
 :root[data-theme=dark] .btn.danger-solid { background: #d92d20; }
 @media (max-width: 760px) { .confirm-actions .btn { flex: 1; } }
-/* In dense rows the delete icon shows on hover or keyboard focus, and always on touch screens. */
-.task-row .delete-btn { opacity: 0; }
-.task-row:is(:hover, :focus-within) .delete-btn { opacity: 1; }
-@media (hover: none) { .task-row .delete-btn { opacity: 1; } }
+/* In dense rows the delete icon shows on hover or keyboard focus, and always on touch screens.
+   So does the button that marks a task not completed, which stays in view on a task left over from an earlier day. */
+.task-row :is(.delete-btn, .miss-btn) { opacity: 0; }
+.task-row:is(:hover, :focus-within) :is(.delete-btn, .miss-btn), .task-row.late .miss-btn { opacity: 1; }
+@media (hover: none) { .task-row :is(.delete-btn, .miss-btn) { opacity: 1; } }
+.miss-btn .lucide { width: 16px; height: 16px; }
+.miss-btn:hover, .miss-btn[aria-pressed=true] { color: var(--miss); }
 .note-actions { gap: 2px; }
 .plan-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); flex-shrink: 0; }
 .plan-row .btn { flex-shrink: 0; }

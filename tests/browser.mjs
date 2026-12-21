@@ -1119,20 +1119,24 @@ const oldWorkspace = {
     oldProblem('old-search', 'Binary Search', 'Revisit', { review: '2026-11-20' }),
   ],
 };
-await step('problems from the previous version move into the new tracker once, with nothing invented', async () => {
-  await old.goto(`${base}/?home`, { waitUntil: 'networkidle' });
-  await old.evaluate(workspace => new Promise((resolve, reject) => {
+// Puts a workspace of our own in a fresh browser profile, as the personal workspace of local mode.
+async function seedWorkspace(target, workspace) {
+  await target.goto(`${base}/?home`, { waitUntil: 'networkidle' });
+  await target.evaluate(data => new Promise((resolve, reject) => {
     localStorage.setItem('studyos.mode', 'mine');
     const open = indexedDB.open('keyval-store');
     open.onupgradeneeded = () => open.result.createObjectStore('keyval');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const write = open.result.transaction('keyval', 'readwrite');
-      write.objectStore('keyval').put({ version: 1, data: workspace }, 'studyos.v1.mine');
+      write.objectStore('keyval').put({ version: 1, data }, 'studyos.v1.mine');
       write.oncomplete = () => resolve();
       write.onerror = () => reject(write.error);
     };
-  }), oldWorkspace);
+  }), workspace);
+}
+await step('problems from the previous version move into the new tracker once, with nothing invented', async () => {
+  await seedWorkspace(old, oldWorkspace);
   await old.goto(`${base}/app#dsa/problems`, { waitUntil: 'networkidle' });
   const rows = old.locator('.dp-row:not(.dp-head)');
   await rows.first().waitFor();
@@ -1157,6 +1161,127 @@ await step('problems from the previous version move into the new tracker once, w
   assert.equal(await rows.count(), 1);
 }, old);
 await oldContext.close();
+
+// A planner of our own: a task whose time has passed, one for any time today, and one left over from yesterday.
+// They are written as earlier versions saved them, without the not-completed mark.
+const plannerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const planner = await plannerContext.newPage();
+planner.setDefaultTimeout(12000);
+planner.on('pageerror', e => errors.push(String(e)));
+const pad = n => String(n).padStart(2, '0');
+const dayKey = (offset = 0) => {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+const savedTask = (id, title, date, time, minutes = 30) => ({ id, title, type: 'Study', date, time, minutes, done: false, lesson: '', start: 0, end: 0, generated: false });
+const plannerWorkspace = {
+  ...oldWorkspace, name: 'Planner', problems: [],
+  tasks: [savedTask('bca', 'BCA - Software Engineering', dayKey(), '00:00', 1), savedTask('notes', 'Read the notes', dayKey(), ''),
+    savedTask('late', 'Finish the worksheet', dayKey(-1), '18:00')],
+};
+await step('a task can be marked not completed, which settles it without calling it done', async () => {
+  await seedWorkspace(planner, plannerWorkspace);
+  await planner.goto(`${base}/app`, { waitUntil: 'networkidle' });
+  const row = planner.locator('.today-row', { hasText: 'BCA - Software Engineering' });
+  const status = row.locator('button.status');
+  const summary = planner.locator('.today-card small.muted').first();
+  const waiting = planner.locator('.nav-link[href="#planner"] .count');
+  const box = row.locator('.checkbox');
+  const choose = async name => {
+    await status.click();
+    await row.locator('.state-menu').getByRole('button', { name, exact: true }).click();
+    await row.locator('.state-menu').waitFor({ state: 'hidden' });
+  };
+  await row.waitFor();
+  assert.match(await status.innerText(), /^Overdue\s+12:00 AM$/);
+  assert.match(await summary.innerText(), /^0 of 2 done · 31m planned$/);
+  assert.equal(await waiting.innerText(), '2');
+
+  // The status opens the three states; the one it is in is marked.
+  await status.click();
+  assert.deepEqual(await row.locator('.state-menu button').allInnerTexts(), ['To do', 'Done', 'Not done']);
+  assert.equal(await row.locator('.state-menu button[aria-pressed="true"]').innerText(), 'To do');
+  await row.locator('.state-menu').getByRole('button', { name: 'Not done', exact: true }).click();
+  await row.locator('.state-menu').waitFor({ state: 'hidden' });
+  assert.match(await status.innerText(), /^Not done\s+12:00 AM$/);
+  assert.match(await row.getAttribute('class'), /\bmissed\b/);
+  assert.deepEqual([await box.getAttribute('aria-pressed'), await box.getAttribute('aria-label')], ['false', 'Reopen BCA - Software Engineering'],
+    'the box is crossed, not ticked');
+  assert.match(await summary.innerText(), /^0 of 2 done · 1 not done · 31m planned$/);
+  assert.equal(await waiting.innerText(), '1', 'it is no longer waiting to be done');
+  assert.equal(await planner.locator('.gantt-row .slot.missed').count(), 1, 'the schedule shows the block as not used');
+
+  // It is saved, and a click on the crossed box takes the mark off again.
+  await planner.waitForTimeout(300);
+  await planner.reload({ waitUntil: 'networkidle' });
+  await row.waitFor();
+  assert.match(await status.innerText(), /^Not done/);
+  await box.click();
+  assert.match(await status.innerText(), /^Overdue/);
+  assert.equal(await waiting.innerText(), '2');
+  assert.equal(await box.getAttribute('aria-label'), 'Complete BCA - Software Engineering');
+  // Done and not done replace each other.
+  await choose('Done');
+  assert.equal(await box.getAttribute('aria-pressed'), 'true');
+  await choose('Not done');
+  assert.equal(await box.getAttribute('aria-pressed'), 'false');
+  assert.match(await summary.innerText(), /^0 of 2 done · 1 not done/);
+
+  // The planner says it in words and counts it apart from what is complete.
+  await planner.evaluate(() => { location.hash = 'planner'; });
+  const day = planner.locator('.calendar-layout > section').nth(1);
+  const task = day.locator('.task-row', { hasText: 'BCA - Software Engineering' });
+  await task.waitFor();
+  assert.equal(await task.locator('.miss-tag').innerText(), 'Not completed');
+  assert.match(await day.locator('small.muted').first().innerText(), /^0 of 2 complete · 1 not completed · 31m scheduled$/);
+  // A row marks itself with its own button, and takes the mark off the same way.
+  const other = day.locator('.task-row', { hasText: 'Read the notes' });
+  const mark = other.locator('button[aria-label="Mark Read the notes as not completed"]');
+  await other.hover();
+  await mark.click();
+  assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  assert.match(await day.locator('small.muted').first().innerText(), /2 not completed/);
+  await mark.click();
+  assert.equal(await mark.getAttribute('aria-pressed'), 'false');
+  assert.equal(await other.locator('.miss-tag').count(), 0);
+
+  // Yesterday's unfinished task is overdue until it is marked; then nothing is overdue.
+  const overdue = day.locator('details');
+  assert.equal(await overdue.locator('summary').innerText(), 'Overdue · 1');
+  await overdue.locator('summary').click();
+  const late = overdue.locator('.task-row', { hasText: 'Finish the worksheet' });
+  await late.waitFor();
+  assert.equal(await late.locator('.miss-btn').evaluate(button => getComputedStyle(button).opacity), '1', 'on a leftover task the button is in view without pointing at it');
+  await late.locator('.miss-btn').click();
+  await overdue.waitFor({ state: 'detached' });
+
+  // The task form offers the same three states.
+  await task.locator('.task-icon').click();
+  const form = planner.locator('[role="dialog"]');
+  const states = form.locator('.state-field .segmented button');
+  assert.deepEqual(await states.allInnerTexts(), ['To do', 'Completed', 'Not completed']);
+  assert.equal(await form.locator('.state-field button[aria-pressed="true"]').innerText(), 'Not completed');
+  await states.nth(1).click();
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({ state: 'detached' });
+  assert.equal(await task.locator('.checkbox').getAttribute('aria-pressed'), 'true');
+  assert.equal(await task.locator('.miss-tag').count(), 0);
+  await task.locator('.task-icon').click();
+  await states.nth(2).click();
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({ state: 'detached' });
+  await task.locator('.miss-tag').waitFor();
+  assert.equal(await task.locator('.checkbox').getAttribute('aria-pressed'), 'false');
+
+  // Dragging a task marked not completed onto a coming day plans it again.
+  await task.dragTo(planner.locator(`.day-cell[aria-label^="${dayKey(1)}:"]`));
+  await planner.locator('.toast:has-text("Task moved and reopened")').waitFor();
+  assert.match(await day.locator('h2').innerText(), new RegExp(`\\b${Number(dayKey(1).slice(-2))}$`), 'the planner shows the day it moved to');
+  assert.equal(await task.locator('.miss-tag').count(), 0);
+  assert.equal(await task.locator('.checkbox').getAttribute('aria-label'), 'Complete BCA - Software Engineering');
+}, planner);
+await plannerContext.close();
 
 // A stand-in for the YouTube IFrame API makes player integration deterministic and offline.
 const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

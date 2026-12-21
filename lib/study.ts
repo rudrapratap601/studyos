@@ -62,6 +62,8 @@ const taskSchema = z.object({
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/),
   minutes: z.number().int().min(1).max(1440), done: z.boolean(), lesson: ref,
   start: count, end: count, generated: z.boolean(),
+  // Marked not completed: the block stays on its day as a record and is no longer waiting to be done.
+  missed: z.boolean().default(false),
 });
 export const questionSchema = z.object({
   question: label, options: z.array(label).length(4), answer: z.number().int().min(0).max(3),
@@ -181,11 +183,26 @@ export const locate = (s: Data, lid: string) => {
   const course = s.courses.find(c => c.lessons.some(l => l.id === lid));
   return { course, lesson: course?.lessons.find(l => l.id === lid) };
 };
+// A task is waiting to be done, done, or marked not completed. The last two are settled:
+// neither is overdue, counted as still to do, or rebuilt by Auto-plan.
+export type TaskState = 'todo' | 'done' | 'missed';
+export const taskState = (t: Pick<Task, 'done' | 'missed'>): TaskState => t.done ? 'done' : t.missed ? 'missed' : 'todo';
+export const waiting = (t: Pick<Task, 'done' | 'missed'>) => taskState(t) === 'todo';
+export function setTaskState(t: Pick<Task, 'done' | 'missed'>, state: TaskState) {
+  t.done = state === 'done';
+  t.missed = state === 'missed';
+}
+// Watching the lecture behind a block ticks it, also when it was marked not completed earlier the same day.
+// A mark from an earlier day stays: it records what happened then.
+export function completeTask(t: Task, today = dayKey()) {
+  if (t.missed && t.date < today) return;
+  setTaskState(t, 'done');
+}
 export function complete(s: Data, lesson: Lesson, done: boolean) {
   lesson.done = done;
   lesson.finished = done ? dayKey() : '';
   lesson.chapters.forEach(c => { c.done = done; });
-  if (done) s.tasks.filter(t => t.lesson === lesson.id && t.type === 'Lesson').forEach(t => { t.done = true; });
+  if (done) s.tasks.filter(t => t.lesson === lesson.id && t.type === 'Lesson').forEach(t => completeTask(t));
 }
 export function completeChapter(s: Data, lesson: Lesson, index: number, done: boolean) {
   const chapter = lesson.chapters[index];
@@ -198,7 +215,7 @@ export function completeChapter(s: Data, lesson: Lesson, index: number, done: bo
   if (done && lesson.chapters.every(c => c.done)) return complete(s, lesson, true);
   if (done) s.tasks.forEach(t => {
     const covered = lesson.chapters.every((c, i) => c.done || chapterEnd(lesson, i) <= t.start || c.start >= t.end);
-    if (t.lesson === lesson.id && t.type === 'Lesson' && t.end > 0 && covered) t.done = true;
+    if (t.lesson === lesson.id && t.type === 'Lesson' && t.end > 0 && covered) completeTask(t);
   });
 }
 export function detach(s: Data, lessonIds: Set<string>) {
@@ -206,9 +223,9 @@ export function detach(s: Data, lessonIds: Set<string>) {
     if (lessonIds.has(item.lesson)) item.lesson = '';
   }
 }
-// A course's study plan: its auto-planned blocks that are still to do. Completed blocks stay as history.
+// A course's study plan: its auto-planned blocks that are still to do. Blocks that are done or marked not completed stay as history.
 function inPlan(t: Task, course: Course, lessons: Set<string>) {
-  if (!t.generated || t.done) return false;
+  if (!t.generated || !waiting(t)) return false;
   if (t.lesson) return lessons.has(t.lesson);
   return t.type === 'Revision' && t.title.startsWith('Revise ') && t.title.slice(7).split(', ').includes(course.name);
 }
@@ -384,8 +401,9 @@ export function schedule(data: Data, plan: Plan) {
   const pendingIds = new Set(pending.map(l => l.id));
   const names = plan.courses.map(cid => data.courses.find(c => c.id === cid)?.name).filter(Boolean);
   const reviewTitle = `Revise ${names.join(', ')}`.slice(0, 300);
-  // Pending auto-planned blocks for these lectures, including overdue ones, are rebuilt. Manual tasks are kept.
-  const replacing = data.tasks.filter(t => t.generated && !t.done && (pendingIds.has(t.lesson) ||
+  // Pending auto-planned blocks for these lectures, including overdue ones, are rebuilt. Manual tasks are kept,
+  // and so are blocks marked not completed: their lectures are simply planned again.
+  const replacing = data.tasks.filter(t => t.generated && waiting(t) && (pendingIds.has(t.lesson) ||
     (!t.lesson && t.title === reviewTitle && t.date >= plan.from))).map(t => t.id);
   const keep = data.tasks.filter(t => !replacing.includes(t.id));
   // Work units: unfinished topics of split videos, otherwise whole lectures, resumed where you left off.
@@ -415,7 +433,8 @@ export function schedule(data: Data, plan: Plan) {
     const tasks: Task[] = [];
     const merged = new Map<string, { title: string; count: number }>();
     for (const [i, date] of slots.entries()) {
-      const existing = keep.filter(t => t.date === date);
+      // A block marked not completed took no time, so it holds no room in the day's budget or on its clock.
+      const existing = keep.filter(t => t.date === date && !t.missed);
       const review = i >= slots.length - plan.revision;
       const used = existing.reduce((n, t) => n + t.minutes, 0);
       let left = Math.min(budget - used, review ? budget : cap);
@@ -444,7 +463,7 @@ export function schedule(data: Data, plan: Plan) {
           last.minutes += minutes;
           last.end = end;
         } else {
-          tasks.push({ id: id(), date, time: asTime(minute), minutes, done: false, generated: true, title,
+          tasks.push({ id: id(), date, time: asTime(minute), minutes, done: false, missed: false, generated: true, title,
             type: review ? 'Revision' : 'Lesson', lesson: review ? '' : part.lesson.id,
             start: review ? 0 : part.start, end });
         }

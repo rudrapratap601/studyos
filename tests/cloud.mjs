@@ -369,6 +369,33 @@ await step('rating a flashcard writes that one card, and a list of your own is o
   await rows.first().waitFor();
 });
 
+await step('a task marked not completed is saved with the workspace, also one written before the mark existed', async () => {
+  // Another device, still on the previous version, planned a task: it carries no not-completed mark at all.
+  const task = { id: 'bca', title: 'BCA - Software Engineering', type: 'Study', date: dayKey(), time: '00:00', minutes: 1, done: false,
+    lesson: '', start: 0, end: 0, generated: false };
+  cloud.workspace = { version: cloud.workspace.version + 1, data: { ...cloud.workspace.data, tasks: [...cloud.workspace.data.tasks, task] } };
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await go('dashboard');
+  const row = page.locator('.today-row', { hasText: 'BCA - Software Engineering' });
+  const status = row.locator('button.status');
+  await row.waitFor();
+  assert.match(await status.innerText(), /^Overdue/);
+  await page.waitForTimeout(1500);
+  const mark = cloud.calls.length;
+  await status.click();
+  await row.locator('.state-menu').getByRole('button', { name: 'Not done', exact: true }).click();
+  assert.match(await status.innerText(), /^Not done/);
+  await until(() => cloud.workspace.data.tasks.some(saved => saved.id === 'bca' && saved.missed === true && saved.done === false), 'the mark in the workspace document');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'workspace', method: 'PATCH' }], 'one write of the workspace, and no DSA record');
+  await page.reload({ waitUntil: 'networkidle' });
+  await row.waitFor();
+  assert.match(await status.innerText(), /^Not done/, 'it is still marked after a reload');
+  assert.equal(await row.locator('.checkbox').getAttribute('aria-label'), 'Reopen BCA - Software Engineering');
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
 await step('a failed save is shown, retried, and blocks signing out until it is through', async () => {
   cloud.fail = true;
   await rows.filter({ hasText: 'Graph Valid Tree' }).locator('.dp-star').click();

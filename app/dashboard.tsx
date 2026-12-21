@@ -4,16 +4,16 @@ import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, 
 import { format, parseISO } from 'date-fns';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  ArrowRight, ArrowUpRight, BookOpenCheck, CalendarDays, Check, ChevronLeft, ChevronRight, CirclePlay, Clock3,
-  CodeXml, Flame, ListVideo, Play, Plus, RotateCcw, Target, type LucideIcon,
+  ArrowRight, ArrowUpRight, BookOpenCheck, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CirclePlay, Clock3,
+  CodeXml, Flame, ListVideo, Play, Plus, RotateCcw, Target, X, type LucideIcon,
 } from 'lucide-react';
 import {
   activeDays, breakdown, chapterAt, duration, locate, longestStreak, monday, prettyTime, progress, resume, shift, stamp,
-  streak, studied, toMinutes, type Course, type Task,
+  streak, studied, taskState, toMinutes, waiting, type Course, type Task, type TaskState,
 } from '@/lib/study';
 import { useStudy } from './workspace';
-import { Empty, Header, IconButton, Meter, NewCourse, tone } from './ui';
-import { kinds } from './planner';
+import { Empty, Header, IconButton, Meter, NewCourse, Popover, tone } from './ui';
+import { TaskCheck, kinds, useTaskState } from './planner';
 import { PlayPause, phaseNames, useTimer } from './timer';
 import { isRevisionTask } from '@/lib/dsa';
 import { useDsaSummary } from './dsa/store';
@@ -100,21 +100,39 @@ function useOpenTask() {
 // Today's tasks as a compact table with live status.
 function status(t: Task, minute: number, next?: string) {
   if (t.done) return { label: 'Done', kind: 'done' };
+  if (t.missed) return { label: 'Not done', kind: 'missed' };
   if (!t.time) return { label: 'Anytime', kind: 'idle' };
   const start = toMinutes(t.time);
   if (minute >= start && minute < start + t.minutes) return { label: 'Now', kind: 'now' };
   if (minute >= start + t.minutes) return { label: 'Overdue', kind: 'late' };
   return t.id === next ? { label: 'Up next', kind: 'next' } : { label: 'Later', kind: 'idle' };
 }
+// The status is also where it is changed: it opens a short menu of the three states a task can be in.
+const states: [TaskState, string, LucideIcon][] = [['todo', 'To do', Circle], ['done', 'Done', Check], ['missed', 'Not done', X]];
+function StatusMenu({ task: t, state }: { task: Task; state: ReturnType<typeof status> }) {
+  const set = useTaskState(t);
+  const current = taskState(t);
+  return <Popover look={`status ${state.kind}`} align="right" className="state-pop" label={`Status of ${t.title}: ${state.label}`}
+    button={<><span><i />{state.label}<ChevronDown /></span>{t.time && <small>{prettyTime(t.time)}</small>}</>}>
+    {close => <div className="state-menu" role="group" aria-label={`Status of ${t.title}`}>
+      {states.map(([key, name, Icon]) => <button key={key} type="button" aria-pressed={key === current} data-state={key}
+        onClick={() => {
+          set(key);
+          close();
+        }}><Icon />{name}</button>)}
+    </div>}
+  </Popover>;
+}
 function TodayCard() {
-  const { data, today, change, go, show } = useStudy();
+  const { data, today, go, show } = useStudy();
   const dsa = useDsaSummary();
   const open = useOpenTask();
   const now = useClock();
   const minute = now.getHours() * 60 + now.getMinutes();
   const tasks = data.tasks.filter(t => t.date === today).sort(byTime);
-  const next = tasks.find(t => !t.done && t.time && toMinutes(t.time) > minute)?.id;
+  const next = tasks.find(t => waiting(t) && t.time && toMinutes(t.time) > minute)?.id;
   const done = tasks.filter(t => t.done).length;
+  const missed = tasks.filter(t => taskState(t) === 'missed').length;
   // DSA problems whose review date has arrived, flashcards that are due, then lectures flagged for revision.
   const reviews = [
     ...dsa.due.map(p => ({
@@ -125,20 +143,19 @@ function TodayCard() {
       key: l.id, title: l.title, meta: `Revise · ${c.name}`, color: 'var(--accent)', open: () => go(`learn/${c.id}/${l.id}`) }))),
   ].slice(0, 3);
   return <section className="card pad today-card">
-    <div className="row spread"><div><h2>Today</h2><small className="muted">{done} of {tasks.length} done · {duration(tasks.reduce((n, t) => n + t.minutes, 0) * 60)} planned</small></div>
+    <div className="row spread"><div><h2>Today</h2><small className="muted">{done} of {tasks.length} done{missed > 0 && ` · ${missed} not done`} · {duration(tasks.reduce((n, t) => n + t.minutes, 0) * 60)} planned</small></div>
       <IconButton label="Open planner" icon={ArrowUpRight} className="mini-square" onClick={() => go(`planner/${today}`)} /></div>
     <Meter value={tasks.length ? 100 * done / tasks.length : 0} />
     {!!tasks.length && <div className="today-head"><span>Task</span><span>Type</span><span>Status</span></div>}
     <div className="today-rows">{tasks.map(t => {
       const state = status(t, minute, next);
       const course = locate(data, t.lesson).course;
-      return <div key={t.id} className={`today-row ${t.done ? 'finished' : ''}`} style={tone(kinds[t.type].color)}>
-        <button className="checkbox" aria-label={`Complete ${t.title}`} aria-pressed={t.done}
-          onClick={() => change(d => { d.tasks.find(x => x.id === t.id)!.done = !t.done; })}>{t.done && <Check />}</button>
+      return <div key={t.id} className={`today-row ${t.done ? 'finished' : t.missed ? 'missed' : ''}`} style={tone(kinds[t.type].color)}>
+        <TaskCheck task={t} />
         <button className="today-title" title={t.title} onClick={() => open(t)}><b className="cut block">{t.title}</b>
           <small className="cut block">{course?.name || 'Personal task'} · {duration(t.minutes * 60)}</small></button>
         <span className="type-chip">{t.type}</span>
-        <span className={`status ${state.kind}`}><span><i />{state.label}</span>{t.time && <small>{prettyTime(t.time)}</small>}</span>
+        <StatusMenu task={t} state={state} />
       </div>;
     })}
       {!tasks.length && <Empty icon={CalendarDays} title="A free day" text="Plan a study block, or enjoy the break." />}</div>
@@ -207,11 +224,12 @@ function Timeline() {
           const width = Math.max(100 * t.minutes / span, 3);
           const inside = width >= 26;
           const flip = !inside && left + width > 62;
+          const mark = t.done ? 'done' : t.missed ? 'missed' : '';
           const label = <><b className="cut">{t.title}</b><small className="cut">{prettyTime(t.time)} · {duration(t.minutes * 60)}</small></>;
           return <div key={t.id} className="gantt-row">
-            <button className={`slot ${t.type.toLowerCase()} ${t.done ? 'done' : ''}`} title={t.title} aria-label={t.title}
+            <button className={`slot ${t.type.toLowerCase()} ${mark}`} title={t.title} aria-label={t.title}
               style={{ left: `${left}%`, width: `${width}%` }} onClick={() => open(t)}>{inside && label}</button>
-            {!inside && <button className={`slot-label ${flip ? 'flip' : ''} ${t.done ? 'done' : ''}`} onClick={() => open(t)}
+            {!inside && <button className={`slot-label ${flip ? 'flip' : ''} ${mark}`} onClick={() => open(t)}
               style={flip ? { right: `${100 - left}%` } : { left: `${left + width}%` }}>{label}</button>}
           </div>;
         })}

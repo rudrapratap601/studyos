@@ -4,11 +4,12 @@ import { useMemo, useState } from 'react';
 import { addMonths, format, isMatch, parseISO, startOfMonth } from 'date-fns';
 import {
   ArrowDown, ArrowUp, CalendarCheck2, Check, ChevronLeft, ChevronRight, CirclePlay, Clock3,
-  CodeXml, ListTodo, Pencil, Play, Plus, RotateCcw, Sparkles, WandSparkles,
+  CodeXml, ListTodo, Pencil, Play, Plus, RotateCcw, Sparkles, SquareX, WandSparkles, X,
 } from 'lucide-react';
 import {
   asTime, chapterAt, chapterEnd, dayKey, duration, id, locate, monday, planSuggestion, prettyTime, progress,
-  plans, removePlan, schedule, shift, stamp, taskTypes, toMinutes, type Lesson, type Plan, type Task,
+  plans, removePlan, schedule, setTaskState, shift, stamp, taskState, taskTypes, toMinutes, waiting,
+  type Lesson, type Plan, type Task, type TaskState,
 } from '@/lib/study';
 import { isRevisionTask } from '@/lib/dsa';
 import { useStudy } from './workspace';
@@ -18,8 +19,29 @@ export const kinds = {
   Lesson: { icon: CirclePlay, color: 'var(--accent)' }, Practice: { icon: CodeXml, color: 'var(--good)' },
   Revision: { icon: RotateCcw, color: 'var(--gold)' }, Study: { icon: ListTodo, color: '#6b85a8' },
 };
+// Sets a task to waiting, done or not completed.
+export function useTaskState(t: Task) {
+  const { change } = useStudy();
+  return (state: TaskState) => change(d => {
+    const item = d.tasks.find(x => x.id === t.id);
+    if (item) setTaskState(item, state);
+  });
+}
+// The box in front of a task: empty while it waits, ticked when done, crossed when marked not completed.
+// A click ticks a waiting task, and takes either mark off again.
+export function TaskCheck({ task: t }: { task: Task }) {
+  const set = useTaskState(t);
+  const state = taskState(t);
+  return <button className={`checkbox ${state === 'missed' ? 'crossed' : ''}`} aria-pressed={t.done}
+    aria-label={`${state === 'missed' ? 'Reopen' : 'Complete'} ${t.title}`} title={state === 'missed' ? 'Marked not completed · click to reopen' : undefined}
+    onClick={() => set(state === 'todo' ? 'done' : 'todo')}>{state === 'done' ? <Check /> : state === 'missed' && <X />}</button>;
+}
 export function TaskRow({ task: t, compact = false }: { task: Task; compact?: boolean }) {
-  const { data, change, go, show, notify } = useStudy();
+  const { data, today, change, go, show, notify } = useStudy();
+  const setState = useTaskState(t);
+  const state = taskState(t);
+  // Left over from an earlier day: it waits for an answer, so the way to mark it not completed stays in view.
+  const late = state === 'todo' && t.date < today;
   const { course, lesson } = locate(data, t.lesson);
   const { icon: Icon, color } = kinds[t.type];
   const edit = () => show({ kind: 'task', id: t.id });
@@ -31,21 +53,26 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
     const at = t.end ? Math.max(t.start, lesson.position < t.end ? lesson.position : 0) : undefined;
     go(`learn/${course.id}/${lesson.id}${at !== undefined ? `/${at}` : ''}`);
   };
-  return <div className={`task-row ${t.done ? 'finished' : ''}`} style={tone(color)} draggable={!compact}
+  return <div className={`task-row ${state === 'done' ? 'finished' : state === 'missed' ? 'missed' : late ? 'late' : ''}`} style={tone(color)} draggable={!compact}
     onDragStart={e => e.dataTransfer.setData('text/study-task', t.id)}>
-    <button className="checkbox" aria-label={`Complete ${t.title}`} aria-pressed={t.done} onClick={() => change(d => {
-      d.tasks.find(x => x.id === t.id)!.done = !t.done;
-    })}>{t.done && <Check />}</button>
+    <TaskCheck task={t} />
     <button className="grow min-w-0 text-left" title={t.title} onClick={compact || revision ? launch : edit}>
       <b className="cut block">{t.title}</b>
       <small className="row">{t.time ? prettyTime(t.time) : 'Anytime'} <span>·</span> {duration(t.minutes * 60)}
-        {!compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
+        {state === 'missed' ? <span className="miss-tag">Not completed</span> :
+          !compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
     </button>
-    {!compact && lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
-    {!compact && !revision && <DeleteButton label={`Delete ${t.title}`} title={`Delete “${t.title}”?`} detail="It will be removed from your planner." onConfirm={() => {
-      change(d => { d.tasks = d.tasks.filter(x => x.id !== t.id); });
-      notify('Task deleted');
-    }} />}
+    {!compact && <span className="task-actions">
+      {lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
+      <button type="button" className="icon-btn miss-btn" aria-pressed={state === 'missed'} aria-label={`Mark ${t.title} as not completed`}
+        title={state === 'missed' ? 'Marked not completed · click to reopen' : 'Mark as not completed'}
+        onClick={() => setState(state === 'missed' ? 'todo' : 'missed')}><SquareX /></button>
+      {revision ? <span className="icon-gap" aria-hidden /> : <DeleteButton label={`Delete ${t.title}`} title={`Delete “${t.title}”?`}
+        detail="It will be removed from your planner." onConfirm={() => {
+          change(d => { d.tasks = d.tasks.filter(x => x.id !== t.id); });
+          notify('Task deleted');
+        }} />}
+    </span>}
     <button title="Edit task" aria-label={`Edit ${t.title}`} className="task-icon" onClick={edit}><Icon /></button>
   </div>;
 }
@@ -67,7 +94,7 @@ export function TaskEditor() {
       id: id(), title: lesson?.title || '', date: popup?.date || today, time: '',
       minutes: lesson?.seconds ? Math.min(1440, Math.ceil(lesson.seconds / 60)) : 30,
       lesson: lesson?.id || '', type: popup?.id === 'review' ? 'Revision' : lesson ? 'Lesson' : 'Study',
-      done: false, start: 0, end: 0, generated: false,
+      done: false, missed: false, start: 0, end: 0, generated: false,
     };
     // From the classroom, a split video is scheduled at the topic currently playing.
     const at = lesson?.chapters.length && popup?.at !== undefined ? Math.max(0, chapterAt(lesson, popup.at)) : -1;
@@ -116,7 +143,12 @@ export function TaskEditor() {
         {from < 0 ? <option value={-1}>—</option> : topics.map((c, i) => i >= from && <option key={i} value={i}>{i + 1}. {c.title}</option>)}</select></label>
     </div>}
     {t.end > 0 && <small className="muted">Lecture segment · {stamp(t.start)} – {stamp(t.end)}</small>}
-    <label className="check"><input type="checkbox" checked={t.done} onChange={e => patch({ done: e.target.checked })} />Completed</label>
+    <div className="state-field"><span aria-hidden>Status</span>
+      <div className="segmented" role="group" aria-label="Status">
+        {([['todo', 'To do'], ['done', 'Completed'], ['missed', 'Not completed']] as const).map(([key, name]) =>
+          <button key={key} type="button" aria-pressed={taskState(t) === key} className={taskState(t) === key ? 'selected' : ''}
+            onClick={() => patch({ done: key === 'done', missed: key === 'missed' })}>{name}</button>)}
+      </div></div>
     <FormFoot save={initial ? 'Save changes' : 'Add task'} removeLabel="Delete this task" remove={initial ? () => {
       change(s => { s.tasks = s.tasks.filter(x => x.id !== t.id); });
       notify('Task deleted');
@@ -132,7 +164,8 @@ export function Planner() {
   const begin = week ? monday(day) : monday(dayKey(startOfMonth(selected)));
   const dates = Array.from({ length: week ? 7 : 42 }, (_, i) => shift(begin, i));
   const rows = data.tasks.filter(t => t.date === day).sort((a, b) => (a.time || 'Z').localeCompare(b.time || 'Z'));
-  const overdue = data.tasks.filter(t => !t.done && t.date < today);
+  const overdue = data.tasks.filter(t => waiting(t) && t.date < today);
+  const missed = rows.filter(t => taskState(t) === 'missed').length;
   const active = plans(data);
   const shiftView = (direction: number) => selectDay(week ? shift(day, direction * 7) : dayKey(addMonths(selected, direction)));
   return <div className="page"><Header title="Study planner" subtitle="Arrange your own study blocks or build a schedule from your courses."
@@ -154,9 +187,16 @@ export function Planner() {
               e.preventDefault();
               const taskId = e.dataTransfer.getData('text/study-task');
               if (!taskId) return;
-              change(s => { const item = s.tasks.find(t => t.id === taskId); if (item) item.date = d; });
+              // Moving a task marked not completed to today or later plans it again.
+              const reopened = d >= today && data.tasks.some(t => t.id === taskId && t.missed);
+              change(s => {
+                const item = s.tasks.find(t => t.id === taskId);
+                if (!item) return;
+                item.date = d;
+                if (reopened) item.missed = false;
+              });
               selectDay(d);
-              notify('Task moved');
+              notify(reopened ? 'Task moved and reopened' : 'Task moved');
             }}>
             <b>{Number(d.slice(-2))}</b><div className="task-dots">{tasks.slice(0, 4).map(t => <i key={t.id} style={{ background: kinds[t.type].color }} />)}</div>
           </button>;
@@ -167,20 +207,20 @@ export function Planner() {
       <p className="muted text-xs mt-6">Drag a task onto a date to move it, or edit its date directly.</p>
     </section>
     <section className="card pad"><h2>{format(selected, 'EEEE, MMM d')}</h2>
-      <small className="muted">{rows.filter(t => t.done).length} of {rows.length} complete · {duration(rows.reduce((n, t) => n + t.minutes, 0) * 60)} scheduled</small>
+      <small className="muted">{rows.filter(t => t.done).length} of {rows.length} complete{missed > 0 && ` · ${missed} not completed`} · {duration(rows.reduce((n, t) => n + t.minutes, 0) * 60)} scheduled</small>
       <div className="mt-4 mb-4">{rows.map(t => <TaskRow key={t.id} task={t} />)}
         {!rows.length && <Empty title="Nothing planned" icon={CalendarCheck2} />}</div>
       <button className="btn dashed w-full" onClick={() => show({ kind: 'task', date: day })}><Plus />Add task</button>
       {!!overdue.length && <details className="mt-6"><summary>Overdue · {overdue.length}</summary>{overdue.map(t => <TaskRow key={t.id} task={t} />)}</details>}
     </section></div>
     {!!active.length && <section className="card pad mt-5 plans-card"><h2>Study plans</h2>
-      <small className="muted">Blocks created by Auto-plan, grouped by course. Deleting a plan removes its upcoming and overdue blocks; completed ones stay in your history.</small>
+      <small className="muted">Blocks created by Auto-plan, grouped by course. Deleting a plan removes its upcoming and overdue blocks; blocks you completed or marked not completed stay in your history.</small>
       <div className="mt-3">{active.map(p => <div key={p.course.id} className="row line-row plan-row" style={tone(p.course.color)}>
         <span className="plan-dot" aria-hidden />
         <div className="grow min-w-0"><b className="cut block">{p.course.name}</b>
           <small className="muted">{p.blocks} block{p.blocks === 1 ? '' : 's'} · {duration(p.minutes * 60)} · {format(parseISO(p.from), 'MMM d')} – {format(parseISO(p.through), 'MMM d, yyyy')}</small></div>
         <DeleteButton text="Delete plan" label={`Delete the study plan for ${p.course.name}`} title={`Delete the study plan for “${p.course.name}”?`}
-          detail={`${p.blocks} upcoming and overdue block${p.blocks === 1 ? '' : 's'} will be removed. Completed blocks stay in your history, and the course itself is kept.`}
+          detail={`${p.blocks} upcoming and overdue block${p.blocks === 1 ? '' : 's'} will be removed. Blocks you completed or marked not completed stay in your history, and the course itself is kept.`}
           onConfirm={() => {
           change(d => { removePlan(d, p.course.id); });
           notify(`Plan deleted · ${p.blocks} study block${p.blocks === 1 ? '' : 's'} removed`);

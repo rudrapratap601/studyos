@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sample } from '../lib/sample';
 import {
-  activeDays, arrange, blank, breakdown, chapterAt, complete, completeChapter, descendants, keepDone, longestStreak, move, newLesson,
-  parseChapters, parseYouTube, pathFor, plans, progress, removeCourse, removePlan, schedule, schema, shift, splitEvenly, stamp, streak, toMinutes,
-  type Data, type Plan, type Task,
+  activeDays, arrange, blank, breakdown, chapterAt, complete, completeChapter, dayKey, descendants, keepDone, longestStreak, move, newLesson,
+  parseChapters, parseYouTube, pathFor, plans, progress, removeCourse, removePlan, schedule, schema, setTaskState, shift, splitEvenly, stamp, streak,
+  taskState, toMinutes, waiting, type Data, type Plan, type Task,
 } from '../lib/study';
 
 function workspace(seconds: number[]): Data {
@@ -21,7 +21,7 @@ const plan = (patch: Partial<Plan> = {}): Plan => ({
 });
 const task = (patch: Partial<Task>): Task => ({
   id: 'manual', title: 'Manual practice', type: 'Practice', date: '2026-01-05', time: '09:00', minutes: 30,
-  done: false, lesson: '', start: 0, end: 0, generated: false, ...patch,
+  done: false, missed: false, lesson: '', start: 0, end: 0, generated: false, ...patch,
 });
 function covered(tasks: Task[], lesson: string, seconds: number) {
   const parts = tasks.filter(t => t.lesson === lesson).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -273,6 +273,68 @@ test('a study plan is listed per course and deleted without touching manual or c
   assert.deepEqual(plans(data), []);
   assert.ok(data.tasks.some(t => t.id === 'manual'), 'manual task kept');
   assert.equal(data.tasks.filter(t => t.generated).length, 1, 'completed block kept as history');
+});
+
+test('a task marked not completed is settled, and is neither done nor waiting', () => {
+  const t = task({});
+  assert.deepEqual([taskState(t), waiting(t)], ['todo', true]);
+  setTaskState(t, 'missed');
+  assert.deepEqual([t.done, t.missed, taskState(t), waiting(t)], [false, true, 'missed', false]);
+  setTaskState(t, 'done');
+  assert.deepEqual([t.done, t.missed, taskState(t), waiting(t)], [true, false, 'done', false], 'ticking it takes the mark off');
+  setTaskState(t, 'todo');
+  assert.deepEqual([t.done, t.missed, waiting(t)], [false, false, true]);
+
+  const data = blank();
+  data.tasks.push(task({ missed: true, date: '2026-01-09' }));
+  assert.deepEqual([...activeDays(data)], [], 'a day with only a task that was not completed is not a study day');
+
+  const old = structuredClone(sample()) as unknown as { tasks: Record<string, unknown>[] };
+  old.tasks.forEach(saved => { delete saved.missed; });
+  assert.ok(schema.parse(old).tasks.every(saved => saved.missed === false), 'workspaces saved before the mark existed still load');
+});
+
+test('Auto-plan and plan deletion leave blocks marked not completed alone, and plan their lectures again', () => {
+  const data = workspace([1200]);
+  data.tasks.push(
+    task({ id: 'skipped', generated: true, lesson: 'l0', type: 'Lesson', date: '2026-01-05', time: '09:00', minutes: 20, end: 1200, missed: true }),
+    task({ id: 'open', generated: true, lesson: 'l0', type: 'Lesson', date: '2026-01-06', minutes: 20, end: 1200 }),
+  );
+  const result = schedule(data, plan());
+  assert.deepEqual(result.replacing, ['open'], 'only the block still waiting is rebuilt');
+  assert.deepEqual(result.tasks.map(t => [t.date, t.time, t.start, t.minutes, t.missed]), [['2026-01-05', '09:00', 0, 20, false]],
+    'the lecture is planned again from its start, in the time the skipped block had held');
+
+  const planned = workspace([1800, 1800, 1800]);
+  planned.tasks.push(...schedule(planned, plan({ through: '2026-01-08' })).tasks);
+  const skipped = planned.tasks[0];
+  setTaskState(skipped, 'missed');
+  const open = planned.tasks.filter(waiting).length;
+  assert.equal(open, planned.tasks.length - 1);
+  assert.equal(plans(planned)[0].blocks, open, 'the plan counts what is still to do');
+  assert.equal(removePlan(planned, 'course'), open);
+  assert.deepEqual(planned.tasks.map(t => [t.id, t.missed]), [[skipped.id, true]], 'the block marked not completed stays as history');
+});
+
+test('finishing a lecture ticks its blocks, except one marked not completed on an earlier day', () => {
+  const data = workspace([600]);
+  const today = dayKey();
+  data.tasks.push(
+    task({ id: 'earlier', lesson: 'l0', type: 'Lesson', date: shift(today, -1), missed: true }),
+    task({ id: 'today', lesson: 'l0', type: 'Lesson', date: today, missed: true }),
+    task({ id: 'overdue', lesson: 'l0', type: 'Lesson', date: shift(today, -2) }),
+  );
+  complete(data, data.courses[0].lessons[0], true);
+  assert.deepEqual(data.tasks.map(t => [t.id, taskState(t)]), [['earlier', 'missed'], ['today', 'done'], ['overdue', 'done']]);
+
+  const split = topics();
+  const lesson = split.courses[0].lessons[0];
+  split.tasks.push(
+    task({ id: 'earlier', lesson: lesson.id, type: 'Lesson', date: shift(today, -1), start: 0, end: 600, missed: true }),
+    task({ id: 'today', lesson: lesson.id, type: 'Lesson', date: today, start: 0, end: 600, missed: true }),
+  );
+  completeChapter(split, lesson, 0, true);
+  assert.deepEqual(split.tasks.map(t => [t.id, taskState(t)]), [['earlier', 'missed'], ['today', 'done']], 'the same holds topic by topic');
 });
 
 test('deleting a course removes its unfinished plan and keeps notes, links and history unlinked', () => {

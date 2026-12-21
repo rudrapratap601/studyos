@@ -526,24 +526,26 @@ export function syncPlanner(tasks: Task[], problems: Problem[], today: string, s
     const date = t.id.slice(8);
     const target = want.get(date);
     want.delete(date);
-    // A block with no reviews behind it is removed, unless it was completed: that stays as history.
+    // A block with no reviews behind it is removed, unless it was completed or marked not completed: those stay as history.
     if (!target) {
-      if (t.done) result.push(t);
+      if (t.done || t.missed) result.push(t);
       else changed = true;
       continue;
     }
-    // A tick made by hand holds until the number of pending reviews changes.
-    const done = target.finished || (t.done && t.title === target.title);
-    if (t.title === target.title && t.minutes === target.minutes && t.done === done && t.date === date && t.type === 'Revision') {
+    // A tick or a not-completed mark made by hand holds until the number of pending reviews changes.
+    const held = t.title === target.title;
+    const done = target.finished || (t.done && held);
+    const missed = !done && t.missed && held;
+    if (held && t.minutes === target.minutes && t.done === done && t.missed === missed && t.date === date && t.type === 'Revision') {
       result.push(t);
       continue;
     }
-    result.push({ ...t, title: target.title, minutes: target.minutes, done, date, type: 'Revision' });
+    result.push({ ...t, title: target.title, minutes: target.minutes, done, missed, date, type: 'Revision' });
     changed = true;
   }
   [...want].sort(([a], [b]) => a.localeCompare(b)).forEach(([date, target]) => {
     result.push({ id: revisionTaskId(date), title: target.title, type: 'Revision', date, time: '', minutes: target.minutes,
-      done: target.finished, lesson: '', start: 0, end: 0, generated: false });
+      done: target.finished, missed: false, lesson: '', start: 0, end: 0, generated: false });
     changed = true;
   });
   return changed ? result : null;

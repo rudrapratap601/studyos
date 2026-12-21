@@ -9,7 +9,7 @@ import {
   Plus, RotateCcw, Scissors, SkipBack, SkipForward, Timer, X, ChevronDown,
 } from 'lucide-react';
 import {
-  chapterAt, chapterEnd, complete, completeChapter, id, includes, locate, plain, progress, resume, stamp, track,
+  chapterAt, chapterEnd, complete, completeChapter, completeTask, id, includes, locate, plain, progress, resume, stamp, track,
   type Course, type Lesson, type Note,
 } from '@/lib/study';
 import { useStudy } from './workspace';
@@ -64,7 +64,7 @@ function Viewer({ courseId, lesson, player, start, onEnd, play }: {
         target.position = ended ? 0 : seconds;
         if (ended) complete(s, target, true);
         else if (elapsed) s.tasks.forEach(t => {
-          if (t.lesson === target.id && t.end > 0 && seconds >= t.end && t.type === 'Lesson') t.done = true;
+          if (t.lesson === target.id && t.end > 0 && seconds >= t.end && t.type === 'Lesson') completeTask(t);
         });
         course.current = target.id;
         course.touched = Date.now();

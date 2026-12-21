@@ -199,7 +199,7 @@ test('mastery needs three unaided solves on separate days, two good reviews in a
   assert.equal(d.problems.p1.status, 'Needs Revision', 'mastery can be lost');
 });
 
-const manual: Task = { id: 'manual', title: 'Read', type: 'Study', date: today, time: '09:00', minutes: 30, done: false, lesson: '', start: 0, end: 0, generated: false };
+const manual: Task = { id: 'manual', title: 'Read', type: 'Study', date: today, time: '09:00', minutes: 30, done: false, missed: false, lesson: '', start: 0, end: 0, generated: false };
 const queued = (id: string, due: string, patch: Partial<Problem> = {}) =>
   problem({ id, title: id, status: 'Solved', revision: { on: true, stage: 0, due, history: [] }, ...patch });
 test('revision shows in the planner as one block per day and never duplicates', () => {
@@ -234,6 +234,16 @@ test('revision shows in the planner as one block per day and never duplicates', 
   assert.equal(rolled.find(t => t.id === `dsa-rev-${tomorrow}`)!.title, 'DSA revision · 2 problems');
   const kept = syncPlanner(after, reviewed, tomorrow, settings) ?? after;
   assert.ok(kept.some(t => t.id === `dsa-rev-${today}` && t.done), 'a completed block stays as history');
+
+  const skipped = first.map(t => t.id === `dsa-rev-${today}` ? { ...t, missed: true } : t);
+  assert.equal(syncPlanner(skipped, problems, today, settings), null, 'a block marked not completed keeps its mark');
+  const reopened = syncPlanner(skipped, [...problems, queued('g', today)], today, settings)!.find(t => t.id === `dsa-rev-${today}`)!;
+  assert.deepEqual([reopened.title, reopened.missed, reopened.done], ['DSA revision · 3 problems', false, false], 'new reviews reopen it');
+  const caughtUp = syncPlanner(skipped, reviewed, today, settings)!.find(t => t.id === `dsa-rev-${today}`)!;
+  assert.deepEqual([caughtUp.title, caughtUp.done, caughtUp.missed], ['DSA revision · 2 reviewed', true, false], 'doing the reviews after all ticks it');
+  const dayAfter = syncPlanner(skipped, problems, tomorrow, settings)!;
+  assert.ok(dayAfter.some(t => t.id === `dsa-rev-${today}` && t.missed), 'the next day it stays as history');
+  assert.ok(dayAfter.some(t => t.id === `dsa-rev-${tomorrow}` && !t.missed && !t.done), 'and the reviews themselves move to a new block');
 
   const off = syncPlanner(first, problems, today, { ...settings, planner: false })!;
   assert.deepEqual(off.map(t => t.id), ['manual'], 'turning the planner link off removes the open blocks only');

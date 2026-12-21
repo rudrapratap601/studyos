@@ -9,7 +9,7 @@ import {
   LayoutGrid, Laptop, Layers, ListTree, Map as MapIcon, Moon, NotebookPen, PanelLeft, Play, Plus, RotateCcw, Search, Settings, Shapes,
   Sun, Timer, Upload, LogOut, Cloud, Menu, X, type LucideIcon,
 } from 'lucide-react';
-import { colors, includes, isSignature, schema, stamp, streak } from '@/lib/study';
+import { colors, includes, isSignature, schema, stamp, streak, waiting } from '@/lib/study';
 import { editSettings, emptyDsa, exportDsa, importLegacy, parseDsa } from '@/lib/dsa';
 import { backup, Logo, Spinner, useStudy } from './workspace';
 import { Header, IconButton, Modal, Palette } from './ui';
@@ -247,8 +247,8 @@ export default function Shell() {
   const dark = data.theme === 'dark' || (data.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   const nav = ([key, name, Icon]: typeof navigation[number]) => <a key={key} className={`nav-link ${key === active ? 'active' : ''}`}
     href={`#${key}`} onClick={() => setMobile(false)} title={name} aria-label={name} aria-current={key === active ? 'page' : undefined}>
-    <Icon />{expanded && name}{key === 'planner' && expanded && data.tasks.some(t => !t.done && t.date === today) &&
-      <small className="count">{data.tasks.filter(t => !t.done && t.date === today).length}</small>}
+    <Icon />{expanded && name}{key === 'planner' && expanded && data.tasks.some(t => waiting(t) && t.date === today) &&
+      <small className="count">{data.tasks.filter(t => waiting(t) && t.date === today).length}</small>}
   </a>;
   const screens: Record<string, ReactNode> = {
     dashboard: <Dashboard />, courses: <Courses key={route[1]} />, planner: <Planner key={route[1]} />, notes: <Notes />,

@@ -87,10 +87,7 @@ a.tag-chip:hover, .tag-chip a:hover { color: var(--accent); }
 .pill.pick[aria-pressed=true] { color: var(--accent); background: var(--wash); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .count-badge { min-width: 18px; padding: 1px 5px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 650; text-align: center; }
 
-/* Popovers. The element itself must keep the browser's display rule, so layout lives on its children. */
-.pop { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); max-height: min(70vh, 460px); overflow: auto;
-  padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: var(--shadow-lg); }
-.pop:popover-open { animation: move-in .16s ease both; }
+/* Popovers on the DSA screens. The panel itself is drawn by the shared rule in globals.css. */
 .pop .stack { gap: 10px; }
 .column-pop label.check { font-weight: 480; }
 .save-pop, .template-pop { width: 280px; }

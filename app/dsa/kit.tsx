@@ -1,7 +1,7 @@
 'use client';
 
 // Small building blocks shared by the DSA screens.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { X } from 'lucide-react';
 import { duration } from '@/lib/study';
@@ -128,48 +128,5 @@ export function TagInput({ label, value, onChange, ideas = [], placeholder = 'Ty
     </div>
   </Field>;
 }
-// A small panel anchored to its button. It uses the browser's own popover, so a click elsewhere or Escape closes it.
-// `look` is the trigger's class: a button, an icon button, or a tab in the section bar.
-export function Popover({ button, label, children, className = '', align = 'left', look = 'btn' }: {
-  button: ReactNode; label: string; children: ReactNode | ((close: () => void) => ReactNode); className?: string; align?: 'left' | 'right';
-  look?: string;
-}) {
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const el = panel.current;
-    if (!el) return;
-    const place = () => {
-      const at = trigger.current!.getBoundingClientRect();
-      const left = align === 'right' ? at.right - el.offsetWidth : at.left;
-      const above = at.top - el.offsetHeight - 6;
-      const below = at.bottom + 6;
-      el.style.left = `${Math.max(8, Math.min(left, window.innerWidth - el.offsetWidth - 8))}px`;
-      el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 && above > 8 ? above : below}px`;
-    };
-    const toggled = (event: Event) => {
-      const shown = (event as ToggleEvent).newState === 'open';
-      setOpen(shown);
-      if (shown) place();
-    };
-    const hide = (event: Event) => {
-      if (el.matches(':popover-open') && !(event.target instanceof Node && el.contains(event.target))) el.hidePopover();
-    };
-    el.addEventListener('toggle', toggled);
-    window.addEventListener('resize', hide);
-    window.addEventListener('scroll', hide, true);
-    return () => {
-      el.removeEventListener('toggle', toggled);
-      window.removeEventListener('resize', hide);
-      window.removeEventListener('scroll', hide, true);
-    };
-  }, [align]);
-  const close = () => panel.current?.hidePopover();
-  return <>
-    <button ref={trigger} type="button" className={`${look} ${open && look !== 'btn primary' ? look === 'icon-btn' ? 'active' : 'tinted' : ''}`}
-      popoverTarget={id} aria-label={label} title={look === 'icon-btn' ? label : undefined} aria-expanded={open}>{button}</button>
-    <div ref={panel} id={id} popover="auto" className={`pop ${className}`}>{typeof children === 'function' ? children(close) : children}</div>
-  </>;
-}
+// The popover is shared with the rest of the app; the DSA screens keep importing it from here.
+export { Popover } from '../ui';

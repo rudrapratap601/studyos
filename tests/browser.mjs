@@ -81,6 +81,37 @@ await step('dashboard greets the demo learner', async () => {
   await page.locator('.heat-tip').waitFor();
 });
 
+await step('the sidebar links to SPARK OS, which opens in a tab of its own', async () => {
+  // The other site is answered here, so this does not depend on it being up.
+  await context.route('https://sparkos-iota.vercel.app/**', route => route.fulfill({ contentType: 'text/html', body: '<title>SPARK OS</title>' }));
+  const link = page.locator('.sidebar a.app-link');
+  assert.deepEqual([await link.getAttribute('href'), await link.getAttribute('target'), await link.getAttribute('rel'), await link.getAttribute('aria-label')],
+    ['https://sparkos-iota.vercel.app/', '_blank', 'noreferrer', 'Open SPARK OS in a new tab']);
+  assert.equal((await link.innerText()).trim(), 'SPARK OS');
+  assert.equal(await link.locator('img').evaluate(img => img.complete && img.naturalWidth > 0), true, 'its mark is served by StudyOS itself');
+  assert.equal(await page.locator('.sidebar nav > *').last().getAttribute('class'), 'nav-link app-link', 'it comes after StudyOS’s own pages');
+  const here = page.url();
+  const [opened] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await opened.waitForURL('https://sparkos-iota.vercel.app/');
+  assert.equal(await opened.title(), 'SPARK OS');
+  await opened.close();
+  assert.equal(page.url(), here, 'StudyOS stays open where it was');
+  // With the sidebar folded, the mark alone is the link.
+  await page.locator('.topbar button[aria-label="Toggle sidebar"]').click();
+  await page.locator('.app-shell.slim').waitFor();
+  assert.equal((await link.innerText()).trim(), '');
+  assert.equal(await link.locator('img').isVisible(), true);
+  await page.locator('.topbar button[aria-label="Toggle sidebar"]').click();
+  await page.keyboard.press('Control+k');
+  await page.locator('input[aria-label="Quick access"]').fill('spark');
+  assert.match(await page.locator('.command-list button').first().innerText(), /SPARK OS\s*Opens in a new tab/);
+  const [again] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Enter')]);
+  await again.waitForURL('https://sparkos-iota.vercel.app/');
+  await again.close();
+  await dialog.waitFor({ state: 'detached' });
+  await context.unroute('https://sparkos-iota.vercel.app/**');
+});
+
 await step('Ctrl+K finds and opens a lecture', async () => {
   await page.keyboard.press('Control+k');
   await page.locator('input[aria-label="Quick access"]').fill('binary search');

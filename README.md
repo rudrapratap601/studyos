@@ -28,6 +28,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Pomodoro | Custom focus, short and long break lengths, presets, long break after N sessions, ±5 min, skip, auto-start, chime, optional desktop notification, floating mini timer, survives refresh; focus time counts toward goals |
 | Design | Warm Paper (light) and Matte Carbon (dark) themes with an animated circular theme switch, serif display type, signature terracotta accent (or your own), no theme flash on load |
 | Everywhere | Ctrl/⌘ + K quick access (lectures, topics, notes, problems…), JSON backup/restore |
+| SPARK OS | A link in the sidebar and in quick access opens [SPARK OS](https://sparkos-iota.vercel.app/), the companion app for goals, habits and planning the day, in a new tab. The address is one constant at the top of `app/shell.tsx` |
 
 Intentionally left out from SyncStudy: payments and plans, public explore catalogue, exam syllabus trackers, course sharing.
 

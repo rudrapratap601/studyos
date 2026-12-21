@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, MotionConfig } from 'motion/react';
 import {
-  BookOpen, Bookmark, Braces, CalendarDays, ChartNoAxesCombined, Check, ChevronRight, ChevronsUpDown,
+  ArrowUpRight, BookOpen, Bookmark, Braces, CalendarDays, ChartNoAxesCombined, Check, ChevronRight, ChevronsUpDown,
   CircleHelp, CodeXml, Command, Database, Download, FileText, Flame, FolderOpen, GraduationCap,
   LayoutGrid, Laptop, Layers, ListTree, Map as MapIcon, Moon, NotebookPen, PanelLeft, Play, Plus, RotateCcw, Search, Settings, Shapes,
   Sun, Timer, Upload, LogOut, Cloud, Menu, X, type LucideIcon,
@@ -27,6 +27,8 @@ import { useDsa, useDsaSummary } from './dsa/store';
 // The DSA screens are a large part of the app that many sessions never open, so their code loads on first use.
 const Dsa = dynamic(() => import('./dsa'), { ssr: false, loading: () =>
   <div className="page"><div className="card dsa-wait" role="status"><Spinner />Opening the DSA tracker…</div></div> });
+// SPARK OS is the companion app for goals, habits and planning the day. Its link here opens it in its own tab, as its link to StudyOS does.
+const sparkOS = 'https://sparkos-iota.vercel.app/';
 const navigation: [string, string, LucideIcon][] = [
   ['dashboard', 'Dashboard', LayoutGrid], ['courses', 'My courses', BookOpen],
   ['planner', 'Study planner', CalendarDays], ['notes', 'Notes', FileText],
@@ -65,6 +67,7 @@ function CommandMenu() {
     { name: 'Study flashcards', icon: Layers, type: 'Action', key: 'cards review spaced repetition deck', run: () => go('dsa/cards/review') },
     { name: 'Open Pomodoro timer', icon: Timer, type: 'Action', key: 'focus timer', run: () => show({ kind: 'timer' }) },
     ...navigation.map(([key, name, icon]) => ({ name, icon, type: 'Page', run: () => go(key) })),
+    { name: 'SPARK OS', icon: ArrowUpRight, type: 'Opens in a new tab', key: 'spark goals habits plan my day', run: () => { window.open(sparkOS, '_blank', 'noopener,noreferrer'); show(); } },
     ...(['Problems', 'Roadmaps', 'Notebook', 'Patterns', 'Templates', 'Revision', 'Analytics', 'Mistakes'] as const).map(name => ({ name: `DSA ${name.toLowerCase()}`,
       icon: CodeXml, type: 'Page', key: name === 'Roadmaps' ? 'sheets lists' : name === 'Templates' ? 'code snippets' : '', run: () => go(`dsa/${name.toLowerCase()}`) })),
     { name: 'DSA flashcards', icon: Layers, type: 'Page', key: 'cards decks', run: () => go('dsa/cards') },
@@ -259,7 +262,9 @@ export default function Shell() {
       <IconButton icon={X} label="Close menu" className="mobile-only" onClick={() => setMobile(false)} /></div>
       <nav><div className="nav-label">Workspace</div>{navigation.slice(0, 5).map(nav)}
         <div className="nav-label">Practice</div>{navigation.slice(5, 7).map(nav)}
-        <div className="nav-label">Library</div>{navigation.slice(7, 9).map(nav)}</nav>
+        <div className="nav-label">Library</div>{navigation.slice(7, 9).map(nav)}
+        <a className="nav-link app-link" href={sparkOS} target="_blank" rel="noreferrer" title="Open SPARK OS in a new tab" aria-label="Open SPARK OS in a new tab"
+          onClick={() => setMobile(false)}><img src="/brand/sparkos-mark.png" alt="" width={18} height={18} />{expanded && <>SPARK OS<ArrowUpRight /></>}</a></nav>
       <div className="side-end"><TimerMini expanded={expanded} />{nav(navigation[9])}</div>
       <button className="user" title={data.sample ? 'Open my workspace' : 'Account settings'} onClick={() => data.sample ? leave() : go('settings')}>
         <span className="avatar">{data.name.charAt(0).toUpperCase()}</span>

@@ -434,6 +434,34 @@ await step('a college subject is one record: a ticked topic writes it alone, and
   await rows.first().waitFor();
 });
 
+await step('a weekly review is one record for its week, and planning a task again writes the workspace', async () => {
+  await go('analytics/review');
+  await page.locator('.stat-strip').waitFor();
+  const thisMonday = dayKey(-((new Date().getDay() + 6) % 7));
+  let mark = cloud.calls.length;
+  await page.locator('label:has-text("What went well") textarea').fill('The subjects are in.');
+  await page.locator('input[aria-label="Priority 1"]').fill('Software Engineering, unit 1');
+  await page.locator('button:has-text("Save review")').click();
+  await until(() => rowsOf('review').length === 1, 'the review in the database');
+  const saved = rowsOf('review')[0];
+  const week = cloud.workspace.data.tasks.filter(task => task.date >= thisMonday && task.date <= dayKey(6 - ((new Date().getDay() + 6) % 7)));
+  assert.deepEqual([saved.id, saved.data.well, saved.data.priorities, saved.data.planned, saved.data.missed],
+    [thisMonday, 'The subjects are in.', ['Software Engineering, unit 1'], week.length, week.filter(task => task.missed).length]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`review/${thisMonday}`] }]);
+
+  // The task marked not completed earlier is planned again: its copy and the mark on the original go into the workspace.
+  mark = cloud.calls.length;
+  await page.locator('button[aria-label="Plan BCA - Software Engineering again"]').click();
+  await until(() => cloud.workspace.data.tasks.filter(task => task.title === 'BCA - Software Engineering').length === 2, 'the copy in the workspace');
+  const [original, copy] = cloud.workspace.data.tasks.filter(task => task.title === 'BCA - Software Engineering');
+  assert.deepEqual([original.missed, original.carried, copy.date, copy.missed, copy.carried], [true, true, dayKey(7), false, undefined]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'workspace', method: 'PATCH' }]);
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
 await step('a failed save is shown, retried, and blocks signing out until it is through', async () => {
   cloud.fail = true;
   await rows.filter({ hasText: 'Graph Valid Tree' }).locator('.dp-star').click();

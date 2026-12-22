@@ -30,7 +30,8 @@ async function step(name, run, target = page) {
     await run();
     results.push(`PASS ${name}`);
   } catch (error) {
-    results.push(`FAIL ${name}: ${String(error.message || error).split('\n')[0]}`);
+    // The first lines of the message: for a failed comparison they carry what was found and what was expected.
+    results.push(`FAIL ${name}: ${String(error.message || error).split('\n').filter(line => line.trim()).slice(0, 12).join(' | ')}`);
     await target.screenshot({ path: `screenshots/fail-${results.length}.png` }).catch(() => {});
   }
   console.log(results.at(-1));
@@ -1298,7 +1299,7 @@ await step('a college subject is built from a pasted syllabus, follows progress 
   await college.locator('.empty h3:has-text("No subjects yet")').waitFor();
   assert.equal(await college.locator('.nav-link[href="#subjects"]').getAttribute('aria-current'), 'page');
   const form = college.locator('[role="dialog"]');
-  const stats = college.locator('.subject-stats > div');
+  const stats = college.locator('.stat-strip > div');
   const units = college.locator('.unit');
   const blocks = college.locator('.subject-blocks');
   const hop = route => college.evaluate(target => { location.hash = target; }, route);
@@ -1408,6 +1409,113 @@ await step('a college subject is built from a pasted syllabus, follows progress 
   assert.equal(await college.locator('.day-cell .task-dots i').count(), 2, 'no planned block is left on any day');
 }, college);
 await collegeContext.close();
+
+// The weekly review, in a workspace with one week behind it: two tasks done, one marked not completed and two left waiting,
+// all three of those in the evening. On a Sunday the week under review is the one that is ending; on any other day, the last one.
+const reviewContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const reviewer = await reviewContext.newPage();
+reviewer.setDefaultTimeout(12000);
+reviewer.on('pageerror', e => errors.push(String(e)));
+const weekday = (new Date().getDay() + 6) % 7;
+const weekStart = weekday === 6 ? -6 : -weekday - 7;
+const inWeek = n => dayKey(weekStart + n);
+const studied = seconds => ({ watch: 0, focus: seconds, study: seconds, courses: {}, practice: 0 });
+const reviewWorkspace = {
+  ...oldWorkspace, name: 'Reviewer', problems: [], weekly: 5, daily: 60,
+  tasks: [{ ...savedTask('r1', 'Read chapter one', inWeek(0), '09:00'), done: true }, { ...savedTask('r2', 'Read chapter two', inWeek(1), '09:00'), done: true },
+    { ...savedTask('r3', 'Evening problems', inWeek(2), '19:00'), missed: true }, savedTask('r4', 'Evening revision', inWeek(3), '20:00'),
+    savedTask('r5', 'Write the summary', inWeek(4), '18:30')],
+  log: { [inWeek(0)]: studied(3600), [inWeek(1)]: studied(5400) },
+};
+await step('the weekly review adds the week up, says what stood out, carries over what was left and keeps your notes', async () => {
+  await seedWorkspace(reviewer, reviewWorkspace);
+  await reviewer.goto(`${base}/app`, { waitUntil: 'networkidle' });
+  const strip = reviewer.locator('.week-strip');
+  await strip.waitFor();
+  assert.match(await strip.innerText(), weekday === 6 ? /^This week is ready to review/ : /^Last week is ready to review/);
+  await strip.locator('button:has-text("Start the review")').click();
+  await reviewer.waitForURL(new RegExp(`#analytics/review/${inWeek(0)}$`));
+  assert.equal(await reviewer.locator('.page h1').innerText(), 'Weekly review');
+  assert.equal(await reviewer.locator('.nav-link[href="#analytics"]').getAttribute('aria-current'), 'page');
+  assert.equal(await reviewer.locator('.review-bar .pill').innerText(), 'Review waiting');
+  const tiles = async () => (await reviewer.locator('.stat-strip > div').allInnerTexts()).map(text => text.replace(/\s+/g, ' '));
+  assert.deepEqual((await tiles()).slice(0, 3), ['TASKS DONE 2 of 5 40% of what was planned', 'NOT COMPLETED 1 2 still waiting', 'STUDY TIME 2h 30m of your 5h goal']);
+  assert.match((await tiles())[3], /^ACTIVE DAYS 2 of 7 Tuesday was the strongest$/);
+  const said = await reviewer.locator('.insights li').allInnerTexts();
+  assert.equal(said.length, 3);
+  assert.equal(said[0], 'You finished 2 of 5 planned tasks (40%).');
+  assert.match(said[1], /2h 30m of your 5h goal/);
+  assert.equal(said[2], '3 of the 3 timed tasks you did not finish were planned for the evening. Try giving that work another time of day.');
+  assert.equal(await reviewer.locator('.goal-bars span[data-met="true"]').count(), 2, 'the two days that reached the daily goal');
+
+  // What was left is planned again: it stays on its day as not completed, and a copy goes to the coming week.
+  const left = reviewer.locator('.left-row');
+  assert.deepEqual(await left.locator('b').allInnerTexts(), ['Evening problems', 'Evening revision', 'Write the summary']);
+  assert.match(await left.nth(0).innerText(), /Not completed/);
+  assert.match(await left.nth(1).innerText(), /Left waiting/);
+  await left.nth(1).locator('button[aria-label="Plan Evening revision again"]').click();
+  await reviewer.locator('.toast:has-text("1 task planned again for the coming week")').waitFor();
+  assert.equal(await left.nth(1).locator('.pill').innerText(), 'Planned again');
+  await reviewer.locator('button:has-text("Plan all 2 again")').click();
+  await reviewer.locator('.toast:has-text("2 tasks planned again for the coming week")').waitFor();
+  assert.equal(await left.locator('.pill:has-text("Planned again")').count(), 3);
+  assert.deepEqual((await tiles()).slice(0, 2), ['TASKS DONE 2 of 5 40% of what was planned', 'NOT COMPLETED 3 Nothing left waiting'], 'the week keeps its own count');
+
+  // Notes and priorities are saved with the week's figures.
+  await reviewer.locator('label:has-text("What went well") textarea').fill('The morning blocks happened.');
+  await reviewer.locator('label:has-text("What to change") textarea').fill('Nothing after seven in the evening.');
+  await reviewer.locator('input[aria-label="Priority 1"]').fill('Finish chapter three');
+  await reviewer.locator('input[aria-label="Priority 3"]').fill('  Summary by Friday ');
+  await reviewer.locator('button:has-text("Save review")').click();
+  await reviewer.locator('.toast:has-text("Review saved")').waitFor();
+  assert.match(await reviewer.locator('.review-bar .pill').innerText(), /^Reviewed /);
+  assert.match(await reviewer.locator('.past-week').innerText(), /2 of 5 tasks · 2h 30m\s*Next · Finish chapter three/);
+  await reviewer.waitForTimeout(300);
+  await reviewer.reload({ waitUntil: 'networkidle' });
+  assert.equal(await reviewer.locator('label:has-text("What to change") textarea').inputValue(), 'Nothing after seven in the evening.');
+  assert.deepEqual([await reviewer.locator('input[aria-label="Priority 1"]').inputValue(), await reviewer.locator('input[aria-label="Priority 2"]').inputValue()],
+    ['Finish chapter three', 'Summary by Friday'], 'an empty line is left out');
+  await reviewer.locator('button:has-text("Update review")').waitFor();
+
+  // The weeks can be paged through; one that has not started cannot be opened.
+  if (weekday !== 6) {
+    await reviewer.locator('button:has-text("This week")').click();
+    assert.equal(await reviewer.locator('.review-bar .pill').innerText(), 'In progress');
+  }
+  assert.equal(await reviewer.locator('button[aria-label="Next week"]').isDisabled(), true);
+  await reviewer.locator('button[aria-label="Previous week"]').click();
+  await reviewer.locator('button[aria-label="Next week"]:not([disabled])').waitFor();
+
+  // The copy waits on the same weekday of the coming week, at the same time; nothing is overdue any more.
+  let target = weekStart + 3 + 7;
+  while (target < 0) target += 7;
+  await reviewer.evaluate(day => { location.hash = `planner/${day}`; }, dayKey(target));
+  const copy = reviewer.locator('.calendar-layout > section').nth(1).locator('.task-row', { hasText: 'Evening revision' });
+  await copy.waitFor();
+  assert.equal(await copy.locator('.checkbox').getAttribute('aria-label'), 'Complete Evening revision');
+  assert.match(await copy.locator('small').innerText(), /^8:00 PM/);
+  assert.equal(await reviewer.locator('.calendar-layout details').count(), 0);
+
+  // With the review saved, the dashboard shows the priorities in the week they were written for.
+  await reviewer.evaluate(() => { location.hash = 'dashboard'; });
+  await reviewer.locator('.today-card').waitFor();
+  if (weekday === 6) assert.equal(await strip.count(), 0, 'they apply from Monday');
+  else assert.deepEqual(await strip.locator('li').allInnerTexts(), ['Finish chapter three', 'Summary by Friday']);
+
+  // The review day is a setting, and the review sits beside the analytics overview.
+  await reviewer.evaluate(() => { location.hash = 'analytics'; });
+  await reviewer.locator('.segmented button[aria-pressed="true"]:has-text("Overview")').waitFor();
+  await reviewer.locator('.segmented button:has-text("Weekly review")').click();
+  await reviewer.locator('.stat-strip').waitFor();
+  await reviewer.evaluate(() => { location.hash = 'settings'; });
+  await reviewer.locator('label:has-text("Weekly review day") select').selectOption({ label: 'Friday' });
+  await reviewer.locator('button:has-text("Save profile")').click();
+  await reviewer.locator('.toast:has-text("Profile updated")').waitFor();
+  await reviewer.waitForTimeout(300);
+  await reviewer.reload({ waitUntil: 'networkidle' });
+  assert.equal(await reviewer.locator('label:has-text("Weekly review day") select').evaluate(select => select.selectedOptions[0].textContent), 'Friday');
+}, reviewer);
+await reviewContext.close();
 
 // A stand-in for the YouTube IFrame API makes player integration deterministic and offline.
 const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

@@ -18,6 +18,7 @@ import { PlayPause, phaseNames, useTimer } from './timer';
 import { isRevisionTask } from '@/lib/dsa';
 import { examLabel, upcomingExams } from '@/lib/subjects';
 import { useDsa, useDsaSummary } from './dsa/store';
+import { AnalyticsTabs, WeekStrip } from './review';
 
 // A twisted toroidal surface drawn as overlapping slices, independent of screen resolution.
 export const Orbit = memo(function Orbit({ variant = 0 }: { variant?: number }) {
@@ -421,6 +422,7 @@ export function Dashboard() {
       subtitle={<>{format(parseISO(today), 'EEEE, MMMM d')} <span className="dot-sep">·</span> {left > 0 ? `${duration(left)} to this week’s goal` : 'Weekly goal reached'}
         {data.sample && <button className="demo" title="Open an empty personal workspace" onClick={leave}>Demo · Start fresh <ArrowRight /></button>}</>}
       actions={<NewCourse />} />
+    <WeekStrip />
     <div className="bento">
       <div className="b-hero"><Continue courses={pending.length ? pending : courses} /></div>
       <div className="b-today"><TodayCard /></div>
@@ -442,7 +444,7 @@ export function Analytics() {
       Focus: Math.round((data.log[date]?.focus || 0) / 60), Video: Math.round((data.log[date]?.watch || 0) / 60) };
   });
   const total = Object.values(data.log).reduce((acc, x) => acc + x.study, 0);
-  return <div className="page"><Header title="Analytics" subtitle="Study time, consistency and course progress." />
+  return <div className="page"><Header title="Analytics" subtitle="Study time, consistency and course progress." actions={<AnalyticsTabs active="overview" />} />
     <div className="stack"><Metrics />
       <section className="card pad stack"><div className="row spread wrap"><h2>Study minutes</h2>
         <select aria-label="Time range" value={range} onChange={e => select(+e.target.value)}>{[7, 14, 30, 90].map(n => <option value={n} key={n}>Last {n} days</option>)}</select></div>

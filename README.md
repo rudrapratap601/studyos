@@ -26,6 +26,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Quizzes | Manual or AI-generated multiple-choice quizzes with scores and explanations |
 | Library | Resource manager for docs, repositories, papers and links with tags, favourites, course links |
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
+| Weekly review | Beside the analytics overview: the week's tasks done, left waiting and not completed, study time against your goal day by day, and up to three plain observations (a pattern in what was not done, an exam coming up, reviews piling up). What was left can be planned again for the coming week in one click, and your notes and three priorities are saved per week; the dashboard reminds you on the review day (Sunday unless you change it) and shows the priorities through the week |
 | Pomodoro | Custom focus, short and long break lengths, presets, long break after N sessions, ±5 min, skip, auto-start, chime, optional desktop notification, floating mini timer, survives refresh; focus time counts toward goals |
 | Design | Warm Paper (light) and Matte Carbon (dark) themes with an animated circular theme switch, serif display type, signature terracotta accent (or your own), no theme flash on load |
 | Everywhere | Ctrl/⌘ + K quick access (lectures, topics, notes, problems…), JSON backup/restore |

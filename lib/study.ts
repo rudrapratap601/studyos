@@ -66,6 +66,8 @@ const taskSchema = z.object({
   missed: z.boolean().default(false),
   // A task for a college subject, and the unit of it when there is one. Most tasks have neither, so they are left out, not stored empty.
   subject: ref.optional(), unit: ref.optional(),
+  // Set by the weekly review on a task whose fresh copy was planned for the week after.
+  carried: z.boolean().optional(),
 });
 export const questionSchema = z.object({
   question: label, options: z.array(label).length(4), answer: z.number().int().min(0).max(3),
@@ -76,6 +78,8 @@ export const schema = z.object({
   theme: z.enum(['light', 'dark', 'system']), accent: color, autoplay: z.boolean().default(true),
   speed: z.number().min(0.25).max(2).default(1),
   daily: z.number().int().min(1).max(1440), weekly: z.number().int().min(1).max(168),
+  // The weekday of the weekly review, 0 for Sunday.
+  reviewDay: z.number().int().min(0).max(6).default(0),
   timer: timerSchema.default(() => ({ ...timerDefaults })),
   categories: z.array(z.object({ id: key, name: label, parent: ref, color })),
   courses: z.array(courseSchema), tasks: z.array(taskSchema),
@@ -117,7 +121,7 @@ export type Meta = Pick<Lesson, 'video' | 'seconds' | 'title'> & { chapters?: Ch
 export type Config = { url: string; publishable: string; youtube: boolean; ai: boolean; cloud: boolean };
 
 export function blank(name = 'Learner'): Data {
-  return { format: 1, sample: false, name, theme: 'light', accent: colors[0], autoplay: true, speed: 1, daily: 90, weekly: 10,
+  return { format: 1, sample: false, name, theme: 'light', accent: colors[0], autoplay: true, speed: 1, daily: 90, weekly: 10, reviewDay: 0,
     timer: { ...timerDefaults }, courses: [], categories: [], links: [], problems: [], quizzes: [], tasks: [], notes: [], log: {} };
 }
 export function newLesson(meta: Meta): Lesson {

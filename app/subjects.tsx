@@ -104,7 +104,7 @@ function SubjectPage({ subject: s }: { subject: Subject }) {
     <Header title={s.name} subtitle={<>{[s.code, s.term].filter(text => text.trim()).join(' · ') || 'Subject'}<ExamChip subject={s} today={today} /></>}
       actions={<><button className="btn" onClick={() => show({ kind: 'subject', id: s.id })}><Pencil />Edit</button>
         <button className="btn primary" onClick={() => show({ kind: 'examplan', id: s.id })}><CalendarClock />Plan for the exam</button></>} />
-    <section className="card subject-stats" style={tone(s.color)}>
+    <section className="card stat-strip" style={tone(s.color)}>
       <div><small className="eyebrow">Progress</small><strong>{p.percent}<span>%</span></strong><small className="muted">{p.done} of {p.total} {p.unit}</small>
         <Meter value={p.percent} /></div>
       <div><small className="eyebrow">Units</small><strong>{p.units}<span> of {s.units.length}</span></strong>
@@ -170,7 +170,7 @@ export function Subjects() {
   const { route, go } = useStudy();
   const { dsa, phase, fault, reload } = useDsa();
   if (phase !== 'ready') return <div className="page"><Header title="Subjects" subtitle="College subjects with their units, topics and exam dates." />
-    {phase === 'loading' ? <div className="card subjects-wait" role="status"><Spinner />Loading your subjects…</div> :
+    {phase === 'loading' ? <div className="card dsa-wait" role="status"><Spinner />Loading your subjects…</div> :
       phase === 'missing' ? <div className="card"><Empty icon={GraduationCap} title="One step before subjects can be saved"
         text="Subjects are stored the way the DSA tracker stores its records, and your database needs the same one-time update first.">
         <button className="btn primary" onClick={() => go('dsa')}>Open the DSA tracker to finish it</button></Empty></div> :

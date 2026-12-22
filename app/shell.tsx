@@ -18,6 +18,7 @@ import { Courses, CourseEditor, CourseOrder, Categories } from './courses';
 import { Classroom, Notes, NoteDialog, Saved } from './classroom';
 import { Planner, PlanEditor, TaskEditor } from './planner';
 import { SubjectEditor, SubjectPlanner, Subjects } from './subjects';
+import { WeeklyReview } from './review';
 import { Resources, Quizzes, ResourceForm, QuizForm, Attempt } from './practice';
 import { ChapterDialog } from './chapters';
 import { TimerDialog, TimerFloat, TimerMini, TimerProvider } from './timer';
@@ -69,6 +70,7 @@ function CommandMenu() {
     { name: 'Start DSA practice', icon: Play, type: 'Action', key: 'practise session timed random weak topics', run: () => go('dsa/practice') },
     { name: 'Study flashcards', icon: Layers, type: 'Action', key: 'cards review spaced repetition deck', run: () => go('dsa/cards/review') },
     { name: 'Open Pomodoro timer', icon: Timer, type: 'Action', key: 'focus timer', run: () => show({ kind: 'timer' }) },
+    { name: 'Weekly review', icon: ChartNoAxesCombined, type: 'Page', key: 'week reflect priorities carry over planned done', run: () => go('analytics/review') },
     ...navigation.map(([key, name, icon]) => ({ name, icon, type: 'Page', run: () => go(key) })),
     { name: 'SPARK OS', icon: ArrowUpRight, type: 'Opens in a new tab', key: 'spark goals habits plan my day', run: () => { window.open(sparkOS, '_blank', 'noopener,noreferrer'); show(); } },
     ...(['Problems', 'Roadmaps', 'Notebook', 'Patterns', 'Templates', 'Revision', 'Analytics', 'Mistakes'] as const).map(name => ({ name: `DSA ${name.toLowerCase()}`,
@@ -120,15 +122,18 @@ function SettingsPage() {
   const [name, setName] = useState(data.name);
   const [daily, setDaily] = useState(data.daily);
   const [weekly, setWeekly] = useState(data.weekly);
+  const [reviewDay, setReviewDay] = useState(data.reviewDay);
   return <div className="page"><Header title="Settings" subtitle="Personalize your workspace and manage your data." />
     <div className="pair settings"><div className="stack">
       <form className="card pad stack" onSubmit={e => {
         e.preventDefault();
         if (!name.trim()) return;
-        if (change(d => { d.name = name.trim(); d.daily = daily; d.weekly = weekly; })) notify('Profile updated');
+        if (change(d => { d.name = name.trim(); d.daily = daily; d.weekly = weekly; d.reviewDay = reviewDay; })) notify('Profile updated');
       }}><h2>Profile & goals</h2><label>Display name<input required maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
         <div className="pair"><label>Daily goal · minutes<input required type="number" min={1} max={1440} value={daily || ''} onChange={e => setDaily(+e.target.value)} /></label>
           <label>Weekly goal · hours<input required type="number" min={1} max={168} value={weekly || ''} onChange={e => setWeekly(+e.target.value)} /></label></div>
+        <label>Weekly review day<select value={reviewDay} onChange={e => setReviewDay(+e.target.value)}>
+          {[1, 2, 3, 4, 5, 6, 0].map(n => <option key={n} value={n}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][n]}</option>)}</select></label>
         <div><button className="btn primary">Save profile</button></div>
       </form>
       <section className="card pad stack"><h2>Appearance</h2><div className="row wrap">
@@ -166,6 +171,7 @@ function SettingsPage() {
                 setName(imported.name);
                 setDaily(imported.daily);
                 setWeekly(imported.weekly);
+                setReviewDay(imported.reviewDay);
                 notify('Backup restored');
               }
             } catch { notify('Invalid StudyOS backup, or the file is too large'); }
@@ -257,7 +263,7 @@ export default function Shell() {
   </a>;
   const screens: Record<string, ReactNode> = {
     dashboard: <Dashboard />, courses: <Courses key={route[1]} />, planner: <Planner key={route[1]} />, notes: <Notes />,
-    analytics: <Analytics />, dsa: <Dsa />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
+    analytics: route[1] === 'review' ? <WeeklyReview /> : <Analytics />, dsa: <Dsa />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
     settings: <SettingsPage />, learn: <Classroom key={route[1]} />, subjects: <Subjects />,
   };
   return <MotionConfig reducedMotion="user"><TimerProvider title={learning ? 'Classroom' : title}>

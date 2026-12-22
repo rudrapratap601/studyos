@@ -1,0 +1,39 @@
+/* The weekly review, and its strip on the dashboard. */
+.review-bar { gap: 8px; margin-bottom: var(--gap); }
+.review-bar b { margin: 0 6px 0 8px; font-size: 15px; font-weight: 600; }
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 28%); gap: var(--gap); align-items: start; }
+.review-layout .goal-bars { height: 120px; margin: 22px 6px 34px; gap: 5%; }
+/* A day that reached the daily goal is green. */
+.review-layout .goal-bars span[data-met=true] { background: color-mix(in srgb, var(--good) 72%, var(--card)); }
+.review-layout .stat-chips span { font-size: 12px; }
+.insights { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+.insights li { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-canvas);
+  font-size: 13.5px; line-height: 1.5; color: var(--mid); }
+.insights .lucide { width: 17px; height: 17px; margin-top: 2px; color: var(--muted); }
+.insights .good .lucide { color: var(--good); }
+.insights .care .lucide { color: var(--gold); }
+.left-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.left-row + .left-row { border-top: 1px solid var(--line); }
+.left-row b { font-size: 13.5px; font-weight: 560; }
+.left-row small { font-size: 12px; }
+.left-row .btn, .left-row .pill { flex-shrink: 0; }
+.past-week { display: flex; flex-direction: column; gap: 2px; width: calc(100% + 20px); margin: 4px -10px 0; padding: 10px; border-radius: 10px; text-align: left; }
+.past-week:first-of-type { margin-top: 10px; }
+.past-week:hover, .past-week.selected { background: var(--soft); }
+.past-week b { font-size: 13.5px; font-weight: 570; }
+.past-week small { font-size: 12px; }
+.past-empty { margin-top: 10px; font-size: 13px; }
+
+.week-strip { display: flex; align-items: center; gap: 14px; margin-bottom: var(--gap); padding: 13px 18px; }
+.week-strip > .lucide { flex-shrink: 0; color: var(--accent); }
+.week-strip b { display: block; font-size: 14px; font-weight: 600; }
+.week-strip ol { display: flex; flex: 1; flex-wrap: wrap; gap: 6px 20px; min-width: 0; counter-reset: priority; font-size: 13.5px; font-weight: 520; }
+.week-strip li { display: flex; align-items: center; gap: 8px; min-width: 0; counter-increment: priority; overflow-wrap: anywhere; }
+.week-strip li::before { content: counter(priority); display: grid; place-items: center; flex-shrink: 0; width: 19px; height: 19px; border-radius: 50%;
+  font-size: 11px; font-weight: 650; color: var(--accent); background: var(--wash); }
+
+@media (max-width: 1040px) { .review-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .week-strip { flex-wrap: wrap; }
+  .week-strip > .grow { flex-basis: 70%; }
+}

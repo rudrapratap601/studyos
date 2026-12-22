@@ -1,4 +1,4 @@
-import { blank, colors, dayKey, id, newLesson, shift, splitEvenly, type Course, type Problem, type Task } from './study';
+import { blank, colors, dayKey, id, monday, newLesson, shift, splitEvenly, type Course, type Problem, type Task } from './study';
 
 // This workspace is local only. Cloud members always start with an empty workspace.
 export function sample() {
@@ -60,6 +60,15 @@ export function sample() {
     task('React effects', 'Lesson', '10:00', 30, 'lesson-2-2', false, 2),
     task('Read the React docs', 'Study', '16:00', 30, '', true, -1),
   ];
+  // Last week, as the weekly review finds it: most of the plan done, one block marked not completed and one left waiting.
+  const lastWeek = shift(monday(today), -7);
+  const earlier = (title: string, type: Task['type'], weekday: number, time: string, minutes: number, state: 'done' | 'missed' | 'todo'): Task =>
+    ({ ...task(title, type, time, minutes), date: shift(lastWeek, weekday), done: state === 'done', missed: state === 'missed' });
+  s.tasks.push(
+    earlier('Neural network basics', 'Lesson', 0, '10:00', 40, 'done'), earlier('Arrays: two pointers', 'Practice', 1, '16:00', 45, 'done'),
+    earlier('Read the SRS chapter', 'Study', 2, '19:30', 45, 'missed'), earlier('Revise sorting', 'Revision', 3, '09:30', 25, 'done'),
+    earlier('React state exercises', 'Practice', 4, '20:00', 40, 'todo'), earlier('Gradient descent notes', 'Study', 5, '11:00', 30, 'done'),
+  );
   s.notes = [
     { id: id(), title: 'The chain rule', at: 96, lesson: 'lesson-0-3', updated: Date.now(),
       text: '### Backpropagation\n\nThe influence of a weight on the cost travels through each intermediate activation.\n\n- Work backwards from the last layer.\n- Multiply local derivatives along each path.' },

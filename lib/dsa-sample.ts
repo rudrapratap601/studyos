@@ -4,7 +4,7 @@ import {
   type Attempt, type Dsa, type Problem, type Rating,
 } from './dsa';
 import { addCards, mistakeCard, starterCards } from './dsa-cards';
-import { id, shift, type Data } from './study';
+import { id, monday, shift, type Data } from './study';
 import { blankSubject, parseSyllabus } from './subjects';
 
 const twoSum = `vector<int> twoSum(vector<int>& nums, int target) {
@@ -237,5 +237,11 @@ export function demoDsa(legacy: Data['problems'], today: string): Dsa {
     exam: shift(today, 18), units: demoUnits(softwareSyllabus, 9, [4, 3, 2]) };
   d.subjects.demoDatabases = { ...blankSubject('#3f624d', now - 1000), id: 'demoDatabases', name: 'Database Management Systems', code: 'BCA-302', term: 'Semester 3',
     exam: shift(today, 25), units: demoUnits(databaseSyllabus, 3, [3]) };
+
+  // The week before last was reviewed, so the list of past reviews is not empty. Last week's review is still waiting.
+  const reviewed = shift(monday(today), -14);
+  d.reviews[reviewed] = { id: reviewed, well: 'Mornings before college were the most reliable hours.', change: 'Plan one block fewer on lab days.',
+    priorities: ['Finish the backpropagation lectures', 'Two array problems a day', 'Start Unit 3 of Software Engineering'],
+    planned: 11, done: 8, missed: 2, seconds: 27000, goal: 36000, saved: now - 9 * 86400000 };
   return d;
 }

@@ -3,6 +3,7 @@
 // attempt never re-uploads everything else. This file holds the shapes and the rules; no React.
 import { z } from 'zod';
 import { body, count, date, difficulties, id as newId, includes, key, label, ref, shift, url, type Data, type Task } from './study';
+import { reviewSchema as weeklyReviewSchema } from './review';
 import { subjectSchema } from './subjects';
 
 export const dsaStatuses = ['Unattempted', 'Attempting', 'Stuck', 'Needs Revision', 'Solved', 'Mastered'] as const;
@@ -195,7 +196,7 @@ export const collections = {
   mistakes: { kind: 'mistake', schema: mistakeSchema }, settings: { kind: 'setting', schema: settingsSchema },
   patterns: { kind: 'pattern', schema: patternSchema }, templates: { kind: 'template', schema: templateSchema },
   sheets: { kind: 'sheet', schema: sheetSchema }, cards: { kind: 'card', schema: cardSchema },
-  subjects: { kind: 'subject', schema: subjectSchema },
+  subjects: { kind: 'subject', schema: subjectSchema }, reviews: { kind: 'review', schema: weeklyReviewSchema },
 } as const;
 export type Collection = keyof typeof collections;
 export type Dsa = { [C in Collection]: Record<string, z.infer<(typeof collections)[C]['schema']>> };
@@ -208,7 +209,7 @@ const table = (d: Dsa, name: Collection) => d[name] as Table;
 
 export const emptyDsa = (): Dsa => ({
   problems: {}, attempts: {}, notes: {}, folders: {}, mistakes: {}, settings: {}, patterns: {}, templates: {}, sheets: {}, cards: {},
-  subjects: {},
+  subjects: {}, reviews: {},
 });
 const defaults = settingsSchema.parse({ id: 'main' });
 export const settingsOf = (d: Dsa): Settings => d.settings.main ?? defaults;
@@ -269,7 +270,7 @@ const backupSchema = z.object({
   mistakes: z.array(mistakeSchema).default(() => []), settings: z.array(settingsSchema).max(1).default(() => []),
   patterns: z.array(patternSchema).default(() => []), templates: z.array(templateSchema).default(() => []),
   sheets: z.array(sheetSchema).default(() => []), cards: z.array(cardSchema).default(() => []),
-  subjects: z.array(subjectSchema).default(() => []),
+  subjects: z.array(subjectSchema).default(() => []), reviews: z.array(weeklyReviewSchema).default(() => []),
 });
 // Reads the DSA part of a backup file. Anything invalid rejects the whole file.
 export function parseDsa(raw: unknown): Dsa {

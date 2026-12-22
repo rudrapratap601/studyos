@@ -286,6 +286,19 @@ kbd { background: var(--card); border: 1px solid var(--line); border-radius: 5px
 .metric > .row:first-child svg { width: 17px; height: 17px; stroke-width: 2.1; }
 .metric strong { font-family: var(--font-serif), Georgia, serif; font-size: clamp(26px,2.2vw,34px); font-weight: 400; letter-spacing: -.01em; margin-top: 4px; white-space: nowrap; }
 .metric .spread svg { width: min(40%,65px); margin-top: 9px; }
+/* Four figures side by side, each with a line under it: on a subject's page and in the weekly review. */
+.stat-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--gap); }
+.stat-strip > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 20px clamp(16px, 1.65vw, 28px); }
+.stat-strip > div + div { border-left: 1px solid var(--line); }
+.stat-strip strong { font: 400 clamp(26px, 2.2vw, 34px)/1.15 var(--font-serif), Georgia, serif; letter-spacing: -.01em; }
+.stat-strip strong span { font: 500 13px/1 var(--font-geist-sans), Arial, sans-serif; color: var(--muted); letter-spacing: 0; }
+.stat-strip .meter { margin-top: 8px; }
+@media (max-width: 760px) {
+  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-strip > div + div { border-left: 0; }
+  .stat-strip > div:nth-child(even) { border-left: 1px solid var(--line); }
+  .stat-strip > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
 .week-plan { display: flex; flex-direction: column; }
 .day-strip, .day-choices { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
 .day-strip { margin: 14px -2px 7px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }

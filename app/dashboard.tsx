@@ -16,7 +16,8 @@ import { Empty, Header, IconButton, Meter, NewCourse, Popover, tone } from './ui
 import { TaskCheck, kinds, useTaskState } from './planner';
 import { PlayPause, phaseNames, useTimer } from './timer';
 import { isRevisionTask } from '@/lib/dsa';
-import { useDsaSummary } from './dsa/store';
+import { examLabel, upcomingExams } from '@/lib/subjects';
+import { useDsa, useDsaSummary } from './dsa/store';
 
 // A twisted toroidal surface drawn as overlapping slices, independent of screen resolution.
 export const Orbit = memo(function Orbit({ variant = 0 }: { variant?: number }) {
@@ -88,8 +89,10 @@ function useClock(every = 30000) {
 const byTime = (a: Task, b: Task) => (a.time || 'Z').localeCompare(b.time || 'Z');
 function useOpenTask() {
   const { data, go, show } = useStudy();
+  const { dsa } = useDsa();
   return (t: Task) => {
     if (isRevisionTask(t)) return go('dsa/revision');
+    if (t.subject && dsa.subjects[t.subject]) return go(`subjects/${t.subject}`);
     const { course, lesson } = locate(data, t.lesson);
     if (!course || !lesson) return show({ kind: 'task', id: t.id });
     const at = t.end ? Math.max(t.start, lesson.position < t.end ? lesson.position : 0) : undefined;
@@ -126,6 +129,9 @@ function StatusMenu({ task: t, state }: { task: Task; state: ReturnType<typeof s
 function TodayCard() {
   const { data, today, go, show } = useStudy();
   const dsa = useDsaSummary();
+  const { subjects } = useDsa().dsa;
+  // Exams in the next 30 days, the two nearest.
+  const exams = upcomingExams(Object.values(subjects), today).slice(0, 2);
   const open = useOpenTask();
   const now = useClock();
   const minute = now.getHours() * 60 + now.getMinutes();
@@ -153,12 +159,16 @@ function TodayCard() {
       return <div key={t.id} className={`today-row ${t.done ? 'finished' : t.missed ? 'missed' : ''}`} style={tone(kinds[t.type].color)}>
         <TaskCheck task={t} />
         <button className="today-title" title={t.title} onClick={() => open(t)}><b className="cut block">{t.title}</b>
-          <small className="cut block">{course?.name || 'Personal task'} · {duration(t.minutes * 60)}</small></button>
+          <small className="cut block">{course?.name || (t.subject && subjects[t.subject]?.name) || 'Personal task'} · {duration(t.minutes * 60)}</small></button>
         <span className="type-chip">{t.type}</span>
         <StatusMenu task={t} state={state} />
       </div>;
     })}
       {!tasks.length && <Empty icon={CalendarDays} title="A free day" text="Plan a study block, or enjoy the break." />}</div>
+    {!!exams.length && <div className="reviews"><small className="eyebrow">Exams</small>
+      {exams.map(s => <button key={s.id} className="review-row exam-row" onClick={() => go(`subjects/${s.id}`)}><span className="review-dot" style={tone(s.color)} />
+        <span className="grow min-w-0"><b className="cut block">{s.name}</b><small className="muted">{examLabel(s.exam, today)} · {format(parseISO(s.exam), 'EEE, MMM d')}</small></span>
+        <ChevronRight /></button>)}</div>}
     {!!reviews.length && <div className="reviews"><small className="eyebrow">Due for review</small>
       {reviews.map(r => <button key={r.key} className="review-row" onClick={r.open}><span className="review-dot" style={tone(r.color)} />
         <span className="grow min-w-0"><b className="cut block">{r.title}</b><small className="muted">{r.meta}</small></span><ChevronRight /></button>)}</div>}

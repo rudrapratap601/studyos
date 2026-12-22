@@ -5,6 +5,7 @@ import {
 } from './dsa';
 import { addCards, mistakeCard, starterCards } from './dsa-cards';
 import { id, shift, type Data } from './study';
+import { blankSubject, parseSyllabus } from './subjects';
 
 const twoSum = `vector<int> twoSum(vector<int>& nums, int target) {
     unordered_map<int, int> seen;
@@ -73,6 +74,65 @@ Pick one row and never mix them.
 int mid = lo + (hi - lo) / 2; // no overflow
 \`\`\`
 `;
+
+const softwareSyllabus = `Unit 1: Introduction
+- Software crisis and myths
+- The software process
+- Waterfall and incremental models
+- Agile and Scrum
+
+Unit 2: Requirements
+- Functional and non-functional requirements
+- Elicitation techniques
+- Use cases
+- The SRS document
+
+Unit 3: Design
+- Cohesion and coupling
+- Architectural styles
+- UML class and sequence diagrams
+- User interface design
+
+Unit 4: Testing
+- Unit and integration testing
+- Black box techniques
+- White box techniques
+- Test plans
+
+Unit 5: Project management
+- Estimation with COCOMO
+- Scheduling and Gantt charts
+- Risk management
+- Quality assurance`;
+const databaseSyllabus = `Unit 1: Introduction to databases
+- Data models
+- Three-schema architecture
+- Database users
+
+Unit 2: The relational model
+- Keys and constraints
+- Relational algebra
+- SQL queries and joins
+
+Unit 3: Database design
+- ER modelling
+- Functional dependencies
+- Normal forms up to BCNF
+
+Unit 4: Transactions
+- ACID properties
+- Concurrency control
+- Recovery`;
+// A syllabus with its first `ticked` topics covered and a confidence mark on the first units.
+function demoUnits(syllabus: string, ticked: number, marks: number[]) {
+  const units = parseSyllabus(syllabus);
+  let left = ticked;
+  units.forEach((unit, i) => {
+    unit.confidence = marks[i] ?? 0;
+    unit.topics.forEach(topic => { topic.done = left-- > 0; });
+  });
+  return units;
+}
 
 export function demoDsa(legacy: Data['problems'], today: string): Dsa {
   const d = emptyDsa();
@@ -171,5 +231,11 @@ export function demoDsa(legacy: Data['problems'], today: string): Dsa {
   seen(5, 6, [1, 'Forgot']);
   cards.slice(9).forEach(card => { card.revision.due = shift(today, 1); });
   if (d.mistakes.demo1) addCards(d, [mistakeCard(d.mistakes.demo1)], today, 100, now + 50);
+
+  // Two college subjects of one semester: the first well under way with its exam near, the second just begun.
+  d.subjects.demoSoftware = { ...blankSubject('#3f5e8c', now - 2000), id: 'demoSoftware', name: 'Software Engineering', code: 'BCA-301', term: 'Semester 3',
+    exam: shift(today, 18), units: demoUnits(softwareSyllabus, 9, [4, 3, 2]) };
+  d.subjects.demoDatabases = { ...blankSubject('#3f624d', now - 1000), id: 'demoDatabases', name: 'Database Management Systems', code: 'BCA-302', term: 'Semester 3',
+    exam: shift(today, 25), units: demoUnits(databaseSyllabus, 3, [3]) };
   return d;
 }

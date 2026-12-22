@@ -17,6 +17,7 @@ import { Dashboard, Analytics } from './dashboard';
 import { Courses, CourseEditor, CourseOrder, Categories } from './courses';
 import { Classroom, Notes, NoteDialog, Saved } from './classroom';
 import { Planner, PlanEditor, TaskEditor } from './planner';
+import { SubjectEditor, SubjectPlanner, Subjects } from './subjects';
 import { Resources, Quizzes, ResourceForm, QuizForm, Attempt } from './practice';
 import { ChapterDialog } from './chapters';
 import { TimerDialog, TimerFloat, TimerMini, TimerProvider } from './timer';
@@ -29,8 +30,9 @@ const Dsa = dynamic(() => import('./dsa'), { ssr: false, loading: () =>
   <div className="page"><div className="card dsa-wait" role="status"><Spinner />Opening the DSA tracker…</div></div> });
 // SPARK OS is the companion app for goals, habits and planning the day. Its link here opens it in its own tab, as its link to StudyOS does.
 const sparkOS = 'https://sparkos-iota.vercel.app/';
+// The sidebar, in order: six workspace pages, two for practice, two for the library, and settings at the foot.
 const navigation: [string, string, LucideIcon][] = [
-  ['dashboard', 'Dashboard', LayoutGrid], ['courses', 'My courses', BookOpen],
+  ['dashboard', 'Dashboard', LayoutGrid], ['courses', 'My courses', BookOpen], ['subjects', 'Subjects', GraduationCap],
   ['planner', 'Study planner', CalendarDays], ['notes', 'Notes', FileText],
   ['analytics', 'Analytics', ChartNoAxesCombined], ['dsa', 'DSA tracker', CodeXml],
   ['quizzes', 'Quizzes', CircleHelp], ['resources', 'Resources', FolderOpen],
@@ -61,6 +63,7 @@ function CommandMenu() {
   const entries: { icon: LucideIcon; name: string; type: string; run: () => void; key?: string }[] = [
     { name: 'Add course', icon: Plus, type: 'Action', run: () => show({ kind: 'course' }) },
     { name: 'New task', icon: Plus, type: 'Action', run: () => show({ kind: 'task' }) },
+    { name: 'Add subject', icon: Plus, type: 'Action', key: 'college syllabus exam semester', run: () => show({ kind: 'subject' }) },
     { name: 'Add DSA problem', icon: Plus, type: 'Action', key: 'new problem leetcode', run: () => go('dsa/problems/new') },
     { name: 'Start DSA revision', icon: RotateCcw, type: 'Action', key: 'review spaced repetition', run: () => go('dsa/revision') },
     { name: 'Start DSA practice', icon: Play, type: 'Action', key: 'practise session timed random weak topics', run: () => go('dsa/practice') },
@@ -73,6 +76,8 @@ function CommandMenu() {
     { name: 'DSA flashcards', icon: Layers, type: 'Page', key: 'cards decks', run: () => go('dsa/cards') },
     { name: 'DSA achievements', icon: CodeXml, type: 'Page', key: 'awards badges milestones', run: () => go('dsa/awards') },
     ...data.courses.map(c => ({ name: c.name, icon: BookOpen, type: 'Course', run: () => go(`learn/${c.id}`) })),
+    ...Object.values(dsa.subjects).map(s => ({ name: s.name, icon: GraduationCap, type: 'Subject', key: `${s.code} ${s.term} ${s.units.map(u => u.title).join(' ')}`,
+      run: () => go(`subjects/${s.id}`) })),
     ...data.courses.flatMap(c => c.lessons.map(l => ({ name: l.title, icon: Play, type: 'Lecture', run: () => go(`learn/${c.id}/${l.id}`) }))),
     ...data.courses.flatMap(c => c.lessons.flatMap(l => l.chapters.map(ch => ({ name: ch.title, icon: ListTree, type: `Topic · ${stamp(ch.start)}`,
       key: l.title, run: () => go(`learn/${c.id}/${l.id}/${ch.start}`) })))),
@@ -181,7 +186,7 @@ function Dialogs() {
   if (!popup) return null;
   const dialogs = { course: CourseEditor, category: Categories, plan: PlanEditor, task: TaskEditor,
     search: CommandMenu, resource: ResourceForm, quiz: QuizForm, attempt: Attempt, note: NoteDialog,
-    chapters: ChapterDialog, order: CourseOrder, timer: null };
+    chapters: ChapterDialog, order: CourseOrder, subject: SubjectEditor, examplan: SubjectPlanner, timer: null };
   const Component = dialogs[popup.kind];
   return Component ? <Component key={`${popup.kind}-${popup.id}`} /> : null;
 }
@@ -253,19 +258,19 @@ export default function Shell() {
   const screens: Record<string, ReactNode> = {
     dashboard: <Dashboard />, courses: <Courses key={route[1]} />, planner: <Planner key={route[1]} />, notes: <Notes />,
     analytics: <Analytics />, dsa: <Dsa />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
-    settings: <SettingsPage />, learn: <Classroom key={route[1]} />,
+    settings: <SettingsPage />, learn: <Classroom key={route[1]} />, subjects: <Subjects />,
   };
   return <MotionConfig reducedMotion="user"><TimerProvider title={learning ? 'Classroom' : title}>
     <div className={`app-shell ${expanded ? '' : 'slim'} ${mobile ? 'mobile-open' : ''}`}>
     {mobile && <button className="scrim" onClick={() => setMobile(false)} aria-label="Close navigation" />}
     <aside className="sidebar"><div className="brand-line"><a href="#dashboard" aria-label="StudyOS home"><Logo /></a>
       <IconButton icon={X} label="Close menu" className="mobile-only" onClick={() => setMobile(false)} /></div>
-      <nav><div className="nav-label">Workspace</div>{navigation.slice(0, 5).map(nav)}
-        <div className="nav-label">Practice</div>{navigation.slice(5, 7).map(nav)}
-        <div className="nav-label">Library</div>{navigation.slice(7, 9).map(nav)}
+      <nav><div className="nav-label">Workspace</div>{navigation.slice(0, 6).map(nav)}
+        <div className="nav-label">Practice</div>{navigation.slice(6, 8).map(nav)}
+        <div className="nav-label">Library</div>{navigation.slice(8, 10).map(nav)}
         <a className="nav-link app-link" href={sparkOS} target="_blank" rel="noreferrer" title="Open SPARK OS in a new tab" aria-label="Open SPARK OS in a new tab"
           onClick={() => setMobile(false)}><img src="/brand/sparkos-mark.png" alt="" width={18} height={18} />{expanded && <>SPARK OS<ArrowUpRight /></>}</a></nav>
-      <div className="side-end"><TimerMini expanded={expanded} />{nav(navigation[9])}</div>
+      <div className="side-end"><TimerMini expanded={expanded} />{nav(navigation[10])}</div>
       <button className="user" title={data.sample ? 'Open my workspace' : 'Account settings'} onClick={() => data.sample ? leave() : go('settings')}>
         <span className="avatar">{data.name.charAt(0).toUpperCase()}</span>
         {expanded && <><span className="grow min-w-0"><b className="cut block">{data.name}</b><small>{data.sample ? 'Demo workspace' : config.cloud ? saved : 'Local workspace'}</small></span><ChevronsUpDown /></>}

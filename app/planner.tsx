@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { addMonths, format, isMatch, parseISO, startOfMonth } from 'date-fns';
 import {
   ArrowDown, ArrowUp, CalendarCheck2, Check, ChevronLeft, ChevronRight, CirclePlay, Clock3,
-  CodeXml, ListTodo, Pencil, Play, Plus, RotateCcw, Sparkles, SquareX, WandSparkles, X,
+  CodeXml, GraduationCap, ListTodo, Pencil, Play, Plus, RotateCcw, Sparkles, SquareX, WandSparkles, X,
 } from 'lucide-react';
 import {
   asTime, chapterAt, chapterEnd, dayKey, duration, id, locate, monday, planSuggestion, prettyTime, progress,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/study';
 import { isRevisionTask } from '@/lib/dsa';
 import { useStudy } from './workspace';
+import { useDsa } from './dsa/store';
 import { DeleteButton, Empty, FormFoot, Header, IconButton, LessonSelect, Modal, tone } from './ui';
 
 export const kinds = {
@@ -38,17 +39,20 @@ export function TaskCheck({ task: t }: { task: Task }) {
 }
 export function TaskRow({ task: t, compact = false }: { task: Task; compact?: boolean }) {
   const { data, today, change, go, show, notify } = useStudy();
+  const { dsa } = useDsa();
   const setState = useTaskState(t);
   const state = taskState(t);
   // Left over from an earlier day: it waits for an answer, so the way to mark it not completed stays in view.
   const late = state === 'todo' && t.date < today;
   const { course, lesson } = locate(data, t.lesson);
+  const subject = t.subject ? dsa.subjects[t.subject] : undefined;
   const { icon: Icon, color } = kinds[t.type];
   const edit = () => show({ kind: 'task', id: t.id });
   // A DSA revision block opens the review queue; its title and length follow the reviews that are due.
   const revision = isRevisionTask(t);
   const launch = () => {
     if (revision) return go('dsa/revision');
+    if (subject) return go(`subjects/${subject.id}`);
     if (!course || !lesson) return edit();
     const at = t.end ? Math.max(t.start, lesson.position < t.end ? lesson.position : 0) : undefined;
     go(`learn/${course.id}/${lesson.id}${at !== undefined ? `/${at}` : ''}`);
@@ -59,11 +63,13 @@ export function TaskRow({ task: t, compact = false }: { task: Task; compact?: bo
     <button className="grow min-w-0 text-left" title={t.title} onClick={compact || revision ? launch : edit}>
       <b className="cut block">{t.title}</b>
       <small className="row">{t.time ? prettyTime(t.time) : 'Anytime'} <span>·</span> {duration(t.minutes * 60)}
+        {subject && <span className="cut task-subject"> · {subject.name}</span>}
         {state === 'missed' ? <span className="miss-tag">Not completed</span> :
           !compact && t.end > 0 && <span className="cut"> · {stamp(t.start)} – {stamp(t.end)}</span>}</small>
     </button>
     {!compact && <span className="task-actions">
       {lesson && <IconButton icon={Play} label="Start lecture" onClick={launch} />}
+      {!lesson && subject && <IconButton icon={GraduationCap} label="Open subject" className="task-subject" onClick={launch} />}
       <button type="button" className="icon-btn miss-btn" aria-pressed={state === 'missed'} aria-label={`Mark ${t.title} as not completed`}
         title={state === 'missed' ? 'Marked not completed · click to reopen' : 'Mark as not completed'}
         onClick={() => setState(state === 'missed' ? 'todo' : 'missed')}><SquareX /></button>
@@ -86,15 +92,18 @@ function topicRange(lesson: Lesson, a: number, b: number) {
 }
 export function TaskEditor() {
   const { data, change, show, popup, today, notify } = useStudy();
+  const { dsa } = useDsa();
   const initial = data.tasks.find(t => t.id === popup?.id);
   const { lesson } = locate(data, popup?.lesson || '');
   const [t, set] = useState<Task>(() => {
     if (initial) return initial;
+    // Opened from a subject's page, the task starts out linked to that subject.
+    const from = popup?.subject ? dsa.subjects[popup.subject] : undefined;
     const base: Task = {
-      id: id(), title: lesson?.title || '', date: popup?.date || today, time: '',
+      id: id(), title: lesson?.title || from?.name || '', date: popup?.date || today, time: '',
       minutes: lesson?.seconds ? Math.min(1440, Math.ceil(lesson.seconds / 60)) : 30,
       lesson: lesson?.id || '', type: popup?.id === 'review' ? 'Revision' : lesson ? 'Lesson' : 'Study',
-      done: false, missed: false, start: 0, end: 0, generated: false,
+      done: false, missed: false, start: 0, end: 0, generated: false, ...(from ? { subject: from.id } : {}),
     };
     // From the classroom, a split video is scheduled at the topic currently playing.
     const at = lesson?.chapters.length && popup?.at !== undefined ? Math.max(0, chapterAt(lesson, popup.at)) : -1;
@@ -102,6 +111,9 @@ export function TaskEditor() {
   });
   const patch = (input: Partial<Task>) => set({ ...t, ...input });
   const linked = locate(data, t.lesson).lesson;
+  // A task belongs to a lecture or to a college subject, not both. Archived subjects are offered only where one is already linked.
+  const subjects = Object.values(dsa.subjects).filter(s => !s.archived || s.id === t.subject).sort((a, b) => a.name.localeCompare(b.name));
+  const subject = t.subject ? dsa.subjects[t.subject] : undefined;
   const topics = linked?.chapters ?? [];
   const from = linked && topics.length && t.end > 0 ? Math.max(0, chapterAt(linked, t.start)) : -1;
   const to = linked && from >= 0 ? Math.max(from, chapterAt(linked, Math.max(t.start, t.end - 1))) : -1;
@@ -134,8 +146,18 @@ export function TaskEditor() {
     <LessonSelect value={t.lesson} set={key => {
       const linked = locate(data, key).lesson;
       patch({ lesson: key, title: t.title || linked?.title || '', type: key ? 'Lesson' : 'Study', start: 0, end: 0,
-        minutes: linked?.seconds ? Math.min(1440, Math.ceil(linked.seconds / 60)) : t.minutes });
+        minutes: linked?.seconds ? Math.min(1440, Math.ceil(linked.seconds / 60)) : t.minutes, ...(key ? { subject: undefined, unit: undefined } : {}) });
     }} />
+    {subjects.length > 0 && <div className="pair">
+      <label>Linked subject<select value={t.subject ?? ''} onChange={e => {
+        const chosen = dsa.subjects[e.target.value];
+        patch(chosen ? { subject: chosen.id, unit: undefined, lesson: '', start: 0, end: 0, title: t.title || chosen.name, type: t.type === 'Lesson' ? 'Study' : t.type } :
+          { subject: undefined, unit: undefined });
+      }}><option value="">None</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label>Unit<select value={subject?.units.some(u => u.id === t.unit) ? t.unit : ''} disabled={!subject?.units.length}
+        onChange={e => patch({ unit: e.target.value || undefined })}>
+        <option value="">{subject ? 'Whole subject' : '—'}</option>{subject?.units.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}</select></label>
+    </div>}
     {topics.length > 0 && <div className="pair">
       <label>From topic<select value={from} onChange={e => choose(+e.target.value, Math.max(+e.target.value, to))}>
         <option value={-1}>Whole video</option>{topics.map((c, i) => <option key={i} value={i}>{i + 1}. {c.title}</option>)}</select></label>

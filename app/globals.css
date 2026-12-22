@@ -171,6 +171,13 @@ button.pill:hover { color: var(--accent); }
 .nav-link.active { color: var(--ink); font-weight: 580; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
 .nav-link.active svg { color: var(--accent); stroke-width: 2; }
 /* The way to SPARK OS: its own mark where an icon would be, and an arrow that says it opens elsewhere. */
+/* On a shorter screen the sidebar tightens a little, so every page and the account stay in view without scrolling it. */
+@media (max-height: 940px) {
+  .nav-label { margin-top: 18px; }
+  .nav-label:first-child { margin-top: 12px; }
+  .nav-link { height: 36px; }
+  .sidebar nav { padding-bottom: 10px; }
+}
 .nav-link.app-link { margin-top: 10px; }
 .nav-link.app-link img { flex-shrink: 0; width: 18px; height: 18px; border-radius: 5px; box-shadow: 0 0 0 1px var(--line); }
 .nav-link.app-link svg { width: 14px; height: 14px; margin-left: auto; color: color-mix(in srgb, var(--muted) 75%, transparent); }
@@ -300,7 +307,7 @@ kbd { background: var(--card); border: 1px solid var(--line); border-radius: 5px
 /* What can be done with a planner row sits close together, so the title keeps its room. */
 .task-actions { display: flex; align-items: center; flex-shrink: 0; gap: 1px; }
 .task-actions :is(.icon-btn, .icon-gap) { width: 30px; height: 30px; }
-.task-row small { color: var(--muted); font-size: 12px; font-weight: 420; margin-top: 2px; gap: 5px; }
+.task-row small { color: var(--muted); font-size: 12px; font-weight: 420; margin-top: 2px; gap: 5px; white-space: nowrap; }
 .checkbox { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 6px; flex-shrink: 0; border: 1.5px solid color-mix(in srgb, var(--line), var(--muted) 39%); }
 .checkbox:hover { border-color: var(--accent); }
 .checkbox[aria-pressed=true] { color: #fff; background: var(--good); border-color: transparent; }

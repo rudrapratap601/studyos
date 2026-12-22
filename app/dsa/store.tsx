@@ -1,6 +1,7 @@
 'use client';
 
-// Loads and saves the DSA records. Each record is its own row, so a change writes only the records it touched.
+// Loads and saves the records kept one row each: the DSA system's, and college subjects.
+// A change writes only the records it touched.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { get, update } from 'idb-keyval';
@@ -33,7 +34,7 @@ function cloudStore(db: SupabaseClient, user: string): Store {
         const page = await db.from(table).select('kind,id,data').eq('user_id', user).order('kind').order('id').range(from, from + pageSize - 1);
         if (page.error) {
           if (page.error.code === 'PGRST205' || page.error.code === '42P01') throw new MissingTable();
-          throw new Error('Cannot load your DSA records. Check your connection and the Supabase project status.');
+          throw new Error('Cannot load your records. Check your connection and the Supabase project status.');
         }
         rows.push(...page.data as Row[]);
         if (page.data.length < pageSize) return rows;
@@ -164,7 +165,7 @@ export function DsaProvider({ children }: { children: ReactNode }) {
   const accept = useCallback((next: Dsa) => {
     const b = box.current;
     if (b.phase !== 'ready') {
-      notify('Your DSA records are not available yet.');
+      notify('Your records are not available yet.');
       return false;
     }
     if (next === b.current) return true;
@@ -223,7 +224,7 @@ export function DsaProvider({ children }: { children: ReactNode }) {
       if (b.closed || (!initial && b.phase === 'ready')) return;
       b.phase = error instanceof MissingTable ? 'missing' : 'error';
       setPhase(b.phase);
-      setFault(error instanceof MissingTable ? '' : (error as Error).message || 'Cannot load your DSA records.');
+      setFault(error instanceof MissingTable ? '' : (error as Error).message || 'Cannot load your records.');
     } finally {
       b.loading = false;
     }
@@ -300,7 +301,7 @@ export function DsaProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={api}>
     <StopwatchProvider>{children}</StopwatchProvider>
     {sync === 'Retry' && <div className="sync-alert second" role="alert"><CloudAlert />
-      <span>DSA changes are not saved yet. Keep this tab open.</span>
+      <span>Some changes are not saved yet. Keep this tab open.</span>
       <button className="btn" onClick={() => void flush()}>Retry</button>
       <button className="btn" onClick={() => backup({ ...data, dsa: exportDsa(box.current.current) })}>Export</button>
     </div>}

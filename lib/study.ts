@@ -64,6 +64,8 @@ const taskSchema = z.object({
   start: count, end: count, generated: z.boolean(),
   // Marked not completed: the block stays on its day as a record and is no longer waiting to be done.
   missed: z.boolean().default(false),
+  // A task for a college subject, and the unit of it when there is one. Most tasks have neither, so they are left out, not stored empty.
+  subject: ref.optional(), unit: ref.optional(),
 });
 export const questionSchema = z.object({
   question: label, options: z.array(label).length(4), answer: z.number().int().min(0).max(3),
@@ -225,7 +227,7 @@ export function detach(s: Data, lessonIds: Set<string>) {
 }
 // A course's study plan: its auto-planned blocks that are still to do. Blocks that are done or marked not completed stay as history.
 function inPlan(t: Task, course: Course, lessons: Set<string>) {
-  if (!t.generated || !waiting(t)) return false;
+  if (!t.generated || !waiting(t) || t.subject) return false;
   if (t.lesson) return lessons.has(t.lesson);
   return t.type === 'Revision' && t.title.startsWith('Revise ') && t.title.slice(7).split(', ').includes(course.name);
 }
@@ -403,7 +405,7 @@ export function schedule(data: Data, plan: Plan) {
   const reviewTitle = `Revise ${names.join(', ')}`.slice(0, 300);
   // Pending auto-planned blocks for these lectures, including overdue ones, are rebuilt. Manual tasks are kept,
   // and so are blocks marked not completed: their lectures are simply planned again.
-  const replacing = data.tasks.filter(t => t.generated && waiting(t) && (pendingIds.has(t.lesson) ||
+  const replacing = data.tasks.filter(t => t.generated && waiting(t) && !t.subject && (pendingIds.has(t.lesson) ||
     (!t.lesson && t.title === reviewTitle && t.date >= plan.from))).map(t => t.id);
   const keep = data.tasks.filter(t => !replacing.includes(t.id));
   // Work units: unfinished topics of split videos, otherwise whole lectures, resumed where you left off.

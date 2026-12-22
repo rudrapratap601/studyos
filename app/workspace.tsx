@@ -8,8 +8,9 @@ import { ArrowRight, CloudAlert } from 'lucide-react';
 import { blank, dayKey, isSignature, schema, type Config, type Data } from '@/lib/study';
 import { sample } from '@/lib/sample';
 
-export type Popup = { kind: 'course' | 'category' | 'task' | 'resource' | 'plan' | 'quiz' | 'attempt' | 'search' | 'timer' | 'note' | 'chapters' | 'order';
-  id?: string; date?: string; lesson?: string; at?: number; course?: string; category?: string };
+export type Popup = { kind: 'course' | 'category' | 'task' | 'resource' | 'plan' | 'quiz' | 'attempt' | 'search' | 'timer' | 'note' | 'chapters' | 'order' |
+  'subject' | 'examplan';
+  id?: string; date?: string; lesson?: string; at?: number; course?: string; category?: string; subject?: string };
 type Status = 'Local' | 'Synced' | 'Saving' | 'Retry' | 'Conflict';
 type Modify = (recipe: (data: Data) => void | Data) => boolean;
 // Asked before signing out or switching workspace; resolves false while something is still unsaved.

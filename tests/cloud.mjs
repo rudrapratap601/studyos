@@ -396,6 +396,44 @@ await step('a task marked not completed is saved with the workspace, also one wr
   await rows.first().waitFor();
 });
 
+await step('a college subject is one record: a ticked topic writes it alone, and its plan goes into the workspace', async () => {
+  await go('subjects');
+  await page.locator('.page-head button:has-text("Add subject")').click();
+  await dialog.locator('label:has-text("Subject name") input').fill('Software Engineering');
+  await dialog.locator('label:has-text("Exam date") input').fill(dayKey(6));
+  await dialog.locator('textarea.syllabus').fill('Unit 1\n- Software crisis\n- Life cycle\n\nUnit 2');
+  let mark = cloud.calls.length;
+  await dialog.locator('button[type="submit"]').click();
+  await until(() => rowsOf('subject').length === 1, 'the subject in the database');
+  const subject = rowsOf('subject')[0];
+  assert.deepEqual([subject.data.name, subject.data.exam, subject.data.units.map(unit => [unit.title, unit.topics.length])],
+    ['Software Engineering', dayKey(6), [['Unit 1', 2], ['Unit 2', 0]]]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`subject/${subject.id}`] }]);
+
+  mark = cloud.calls.length;
+  await page.locator('.topic', { hasText: 'Software crisis' }).click();
+  await until(() => cloud.records.get(`subject/${subject.id}`).data.units[0].topics[0].done === true, 'the tick in the database');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'records', method: 'POST', rows: [`subject/${subject.id}`] }], 'the workspace document is left alone');
+
+  // One topic and one unit are left, with six days to the exam: two study blocks and the two revision days.
+  mark = cloud.calls.length;
+  await page.locator('.page-head button:has-text("Plan for the exam")').click();
+  await dialog.locator('button[type="submit"]').click();
+  await until(() => cloud.workspace.data.tasks.some(task => task.subject === subject.id), 'the planned blocks in the workspace');
+  const blocks = cloud.workspace.data.tasks.filter(task => task.subject === subject.id);
+  assert.deepEqual(blocks.map(task => [task.type, task.generated, task.unit === undefined]),
+    [['Study', true, false], ['Study', true, false], ['Revision', true, true], ['Revision', true, true]]);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark), [{ table: 'workspace', method: 'PATCH' }], 'and the subject record is not written again');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.topic[aria-pressed="true"]', { hasText: 'Software crisis' }).waitFor();
+  assert.equal(await page.locator('.subject-blocks small.muted').first().innerText(), '4 planned blocks waiting');
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
 await step('a failed save is shown, retried, and blocks signing out until it is through', async () => {
   cloud.fail = true;
   await rows.filter({ hasText: 'Graph Valid Tree' }).locator('.dp-star').click();

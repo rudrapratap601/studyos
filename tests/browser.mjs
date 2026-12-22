@@ -1,5 +1,7 @@
 // End-to-end smoke test against a running StudyOS server in local mode.
 // Usage: BASE_URL=http://127.0.0.1:3000 npm run test:browser
+// ONLY='part of a step name' runs just the steps whose name contains it. That suits the steps that bring a workspace of
+// their own; the steps in the demo workspace build on one another.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -23,6 +25,7 @@ page.on('console', m => {
 const dialog = page.locator('[role="dialog"]');
 const results = [];
 async function step(name, run, target = page) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try {
     await run();
     results.push(`PASS ${name}`);
@@ -71,6 +74,7 @@ await step('dashboard greets the demo learner', async () => {
   assert.equal(await page.locator('.today-row').count(), 5);
   assert.equal(await page.locator('.review-row', { hasText: 'DSA review' }).count(), 2, 'problems due for review');
   assert.equal(await page.locator('.review-row', { hasText: '5 flashcards' }).count(), 1, 'and the flashcards that are due');
+  assert.deepEqual(await page.locator('.exam-row b').allInnerTexts(), ['Software Engineering', 'Database Management Systems'], 'the exams of the demo semester, nearest first');
   assert.ok(await page.locator('.segment').count() >= 3, 'time breakdown by category');
   assert.equal(await page.locator('.gantt-row').count(), 4);
   assert.equal(await page.locator('.glass-item').count(), 3);
@@ -1282,6 +1286,128 @@ await step('a task can be marked not completed, which settles it without calling
   assert.equal(await task.locator('.checkbox').getAttribute('aria-label'), 'Complete BCA - Software Engineering');
 }, planner);
 await plannerContext.close();
+
+// College subjects, in a workspace of our own with nothing in it yet.
+const collegeContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const college = await collegeContext.newPage();
+college.setDefaultTimeout(12000);
+college.on('pageerror', e => errors.push(String(e)));
+await step('a college subject is built from a pasted syllabus, follows progress up to its exam, and plans its study blocks', async () => {
+  await seedWorkspace(college, { ...oldWorkspace, name: 'Student', problems: [] });
+  await college.goto(`${base}/app#subjects`, { waitUntil: 'networkidle' });
+  await college.locator('.empty h3:has-text("No subjects yet")').waitFor();
+  assert.equal(await college.locator('.nav-link[href="#subjects"]').getAttribute('aria-current'), 'page');
+  const form = college.locator('[role="dialog"]');
+  const stats = college.locator('.subject-stats > div');
+  const units = college.locator('.unit');
+  const blocks = college.locator('.subject-blocks');
+  const hop = route => college.evaluate(target => { location.hash = target; }, route);
+
+  // A syllabus pasted the way it is printed is cut into units and topics.
+  await college.locator('.page-head button:has-text("Add subject")').click();
+  await form.locator('label:has-text("Subject name") input').fill('Software Engineering');
+  await form.locator('label:has-text("Code") input').fill('BCA-301');
+  await form.locator('label:has-text("Semester") input').fill('Semester 3');
+  await form.locator('label:has-text("Exam date") input').fill(dayKey(10));
+  await form.locator('textarea.syllabus').fill(['UNIT I',
+    'Introduction: The evolving role of software, software crisis, software myths, the software process and its layered technology.', '',
+    'UNIT II', 'Requirements', 'Use cases', 'The SRS document', '', 'Unit 3: Testing'].join('\n'));
+  assert.equal(await form.locator('details.import-pane summary').innerText(), '3 units · 6 topics');
+  await form.locator('button[type="submit"]').click();
+  await college.waitForURL(/#subjects\/[\w-]+$/);
+  assert.equal(await college.locator('.page h1').innerText(), 'Software Engineering');
+  assert.equal(await college.locator('.page-head .exam-chip').innerText(), 'Exam in 10 days');
+  assert.deepEqual(await units.locator('.unit-name b').allInnerTexts(), ['UNIT I: Introduction', 'UNIT II: Requirements', 'Unit 3: Testing']);
+  assert.deepEqual(await units.nth(0).locator('.topic').allInnerTexts(),
+    ['The evolving role of software', 'software crisis', 'software myths', 'the software process and its layered technology']);
+  assert.match(await stats.nth(0).innerText(), /Progress\s*0%\s*0 of 7 topics/i);
+  assert.match(await stats.nth(2).innerText(), /Exam\s*10\s*days/i);
+
+  // Topics are ticked one by one, a whole unit at once, and a unit without topics as itself.
+  await units.nth(0).locator('.topic', { hasText: 'software crisis' }).click();
+  assert.equal(await units.nth(0).locator('.unit-name small').innerText(), '1 of 4 topics');
+  assert.equal(await units.nth(0).locator('.unit-head .checkbox').getAttribute('class'), 'checkbox partial');
+  await units.nth(1).locator('.unit-head .checkbox').click();
+  assert.equal(await units.nth(1).locator('.topic[aria-pressed="true"]').count(), 2);
+  await units.nth(2).locator('.unit-head .checkbox').click();
+  assert.match(await stats.nth(0).innerText(), /57%\s*4 of 7 topics/);
+  assert.match(await stats.nth(1).innerText(), /2\s*of 3/);
+  await units.nth(0).locator('.rate button').nth(1).click();
+  assert.match(await stats.nth(3).innerText(), /2\.0\s*of 5[\s\S]*Weakest · UNIT I: Introduction/);
+  await college.waitForTimeout(300);
+  await college.reload({ waitUntil: 'networkidle' });
+  await units.first().waitFor();
+  assert.match(await stats.nth(0).innerText(), /57%/, 'it is saved');
+
+  // Editing the syllabus keeps the ticks of what stayed.
+  await college.locator('button:has-text("Edit syllabus")').click();
+  const syllabus = form.locator('textarea.syllabus');
+  assert.match(await syllabus.inputValue(), /^UNIT I: Introduction\n- The evolving role of software\n- software crisis\n/);
+  await syllabus.fill(`${(await syllabus.inputValue()).replace('UNIT II: Requirements', 'UNIT II: Requirements engineering')}\n- Test plans`);
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({ state: 'detached' });
+  assert.deepEqual(await units.locator('.unit-name b').allInnerTexts(), ['UNIT I: Introduction', 'UNIT II: Requirements engineering', 'Unit 3: Testing']);
+  assert.match(await stats.nth(0).innerText(), /43%\s*3 of 7 topics/, 'the renamed unit kept its ticks, and the new topic is still to do');
+
+  // Planning for the exam spreads what is left and keeps the last days for revision.
+  await college.locator('.page-head button:has-text("Plan for the exam")').click();
+  assert.equal(await form.locator('label:has-text("Last study day") input').inputValue(), dayKey(9), 'the day before the exam');
+  await form.locator('label:has-text("Start time") input').fill('19:00');
+  assert.equal(await form.locator('.import-pane > b').innerText(), '4 study blocks and 2 revision blocks of 1h');
+  await form.locator('button[type="submit"]').click();
+  await college.locator('.toast:has-text("6 study blocks added")').waitFor();
+  assert.equal(await blocks.locator('small.muted').first().innerText(), '6 planned blocks waiting');
+  const first = blocks.locator('.task-row').first();
+  assert.equal(await first.locator('b').innerText(), 'UNIT I: Introduction · The evolving role of software');
+
+  // The dashboard names the subject on the block and counts down to the exam; the block leads back to the subject.
+  await hop('dashboard');
+  const row = college.locator('.today-row', { hasText: 'UNIT I: Introduction' });
+  await row.waitFor();
+  assert.equal(await row.locator('.today-title small').innerText(), 'Software Engineering · 1h');
+  assert.match(await college.locator('.exam-row').innerText(), /Software Engineering\s*Exam in 10 days/);
+  await row.locator('.today-title').click();
+  await college.waitForURL(/#subjects\//);
+
+  // A block ticked on the subject's page stays; planning again replaces only what is still waiting.
+  await first.locator('.checkbox').click();
+  assert.equal(await first.locator('.checkbox').getAttribute('aria-pressed'), 'true');
+  await college.locator('.page-head button:has-text("Plan for the exam")').click();
+  assert.match(await form.locator('.import-pane').innerText(), /Replaces the 5 blocks planned earlier for this subject that are still waiting/);
+  await form.locator('button[type="submit"]').click();
+  await college.locator('.toast:has-text("6 study blocks added")').waitFor();
+  assert.equal(await blocks.locator('small.muted').first().innerText(), '6 planned blocks waiting');
+
+  // A task of your own can be linked to the subject and one of its units.
+  await blocks.locator('button:has-text("Add task")').click();
+  assert.equal(await form.locator('label:has-text("Task name") input').inputValue(), 'Software Engineering');
+  assert.equal(await form.locator('label:has-text("Linked subject") select').evaluate(select => select.selectedOptions[0].textContent), 'Software Engineering');
+  await form.locator('label', { hasText: /^Unit/ }).locator('select').selectOption({ label: 'Unit 3: Testing' });
+  await form.locator('label:has-text("Task name") input').fill('Viva practice');
+  await form.locator('button[type="submit"]').click();
+  await form.waitFor({ state: 'detached' });
+  await hop('planner');
+  const day = college.locator('.calendar-layout > section').nth(1);
+  const own = day.locator('.task-row', { hasText: 'Viva practice' });
+  assert.match(await own.locator('small').innerText(), /Anytime\s*·\s*30m\s*·\s*Software Engineering/);
+  await own.locator('button[aria-label="Open subject"]').click();
+  await college.waitForURL(/#subjects\//);
+
+  // Deleting the subject removes its waiting planned blocks; what was done and your own task stay, no longer linked.
+  await college.locator('.page-head button:has-text("Edit")').click();
+  await form.locator('button[aria-label="Delete this subject"]').click();
+  const confirm = college.locator('[role="alertdialog"]');
+  assert.match(await confirm.innerText(), /Its 6 planned blocks still waiting will be removed too/);
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
+  await college.locator('.toast:has-text("Subject deleted")').waitFor();
+  await college.locator('.empty h3:has-text("No subjects yet")').waitFor();
+  await hop('planner');
+  await day.locator('.task-row').first().waitFor();
+  assert.deepEqual(await day.locator('.task-row b').allInnerTexts(), ['UNIT I: Introduction · The evolving role of software', 'Viva practice']);
+  assert.equal(await day.locator('.task-subject').count(), 0);
+  assert.equal(await college.locator('.day-cell .task-dots i').count(), 2, 'no planned block is left on any day');
+}, college);
+await collegeContext.close();
 
 // A stand-in for the YouTube IFrame API makes player integration deterministic and offline.
 const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

@@ -17,6 +17,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | --- | --- |
 | Courses | Import playlists or single videos, combine videos from different channels, rename and drag-reorder lectures, archive, sync new playlist videos |
 | Categories | Unlimited nested categories (e.g. AI & ML → Machine learning → Deep learning) with colours |
+| Subjects | College subjects beside the video courses: paste a syllabus as it is printed and it is cut into units and topics, tick topics as you cover them, rate your confidence per unit, and see the days left to each exam on the subject and the dashboard. “Plan for the exam” spreads what is left over the days you have, keeps the last ones for revision, and puts the blocks in the planner; any task can be linked to a subject and a unit |
 | Classroom | Lecture list · video · notes layout, collapsible panels, resume position, auto-complete on finish, optional autoplay of the next lecture, saved playback speed, bookmarks and revision flags, mobile tabs |
 | Topics | Split long videos into chapters (“topics”): detected from the video’s YouTube description timestamps, pasted, or split evenly. Click a topic to jump, see which one is playing, and topics tick off automatically as you watch through them |
 | Notes | Rich-text/Markdown notes with code blocks, linked to an exact video second (click to jump back); notebook view with search |

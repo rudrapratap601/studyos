@@ -462,6 +462,63 @@ await step('a weekly review is one record for its week, and planning a task agai
   await rows.first().waitFor();
 });
 
+await step('a study session is kept on this device while it runs, and is one record once it is saved', async () => {
+  await go('dashboard');
+  await page.locator('.page-head button:has-text("Start studying")').click();
+  await dialog.locator('label:has-text("Main work") select').selectOption('free');
+  // Whatever is due in this workspace is left out, so the session is its main work alone.
+  const leave = dialog.locator('.auto-plan button[aria-label^="Leave out"]');
+  while (await leave.count()) await leave.first().click();
+  assert.deepEqual(await dialog.locator('.auto-plan li').evaluateAll(steps => steps.map(each => each.dataset.kind)), ['free']);
+  let mark = cloud.calls.length;
+  await dialog.locator('button[type="submit"]').click();
+  const bar = page.locator('.auto-bar');
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /^Step 1 of 1 · [^\n]+\s+Free study\s+(25:00|24:5\d)/);
+  const live = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || 'null'), `studyos.session.${user.id}`);
+  assert.deepEqual([live.minutes, live.index, live.ended, live.steps.map(each => each.kind)], [25, 0, false, ['free']], 'kept under the member’s own key');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark).filter(call => call.table === 'records'), [], 'a session under way writes no record');
+
+  // Two minutes on: the saved clock is moved back, as if the tab had been closed for that long, and the page is opened again.
+  await page.evaluate(() => {
+    const clock = JSON.parse(localStorage.getItem('studyos.timer'));
+    localStorage.setItem('studyos.timer', JSON.stringify({ ...clock, until: clock.until - 125000 }));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /^Step 1 of 1 · [^\n]+\s+Free study\s+22:[45]\d/);
+  await bar.locator('button[aria-label="End the session"]').click();
+  await page.locator('[role="alertdialog"] button:has-text("End session")').click();
+  assert.match(await dialog.locator('.auto-total').innerText(), /^2m\s+of study in a session planned for 25m$/);
+  await dialog.locator('label:has-text("One line about this session") input').fill('Read ahead for tomorrow.');
+  mark = cloud.calls.length;
+  await dialog.locator('button:has-text("Save session")').click();
+  await until(() => rowsOf('session').length === 1, 'the session in the database');
+  const saved = rowsOf('session')[0];
+  assert.deepEqual([saved.id, saved.data.date, saved.data.minutes, saved.data.note, saved.data.steps.map(each => [each.kind, each.title, each.minutes, each.done])],
+    [live.id, today, 25, 'Read ahead for tomorrow.', [['free', 'Free study', 25, false]]]);
+  assert.ok(saved.data.seconds >= 125 && saved.data.seconds < 185 && saved.data.steps[0].seconds === saved.data.seconds, `two minutes of study, not ${saved.data.seconds}s`);
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark).filter(call => call.table === 'records'), [{ table: 'records', method: 'POST', rows: [`session/${saved.id}`] }]);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), `studyos.session.${user.id}`), null);
+
+  // Its week lists it, and deleting it there removes the one row.
+  await go(`analytics/review/${today}`);
+  const kept = page.locator('.session-row');
+  await kept.waitFor();
+  assert.match((await kept.innerText()).replace(/\s+/g, ' '), / · 2m of study 0 of 1 step seen through · planned for 25m Read ahead for tomorrow\.$/);
+  mark = cloud.calls.length;
+  await kept.locator('button[aria-label="Delete this session"]').click();
+  await page.locator('[role="alertdialog"] button:has-text("Delete")').click();
+  await until(() => rowsOf('session').length === 0, 'the session gone from the database');
+  await kept.waitFor({ state: 'detached' });
+  await page.waitForTimeout(1500);
+  assert.deepEqual(writes(mark).filter(call => call.table === 'records'), [{ table: 'records', method: 'DELETE', rows: [`session/${saved.id}`] }]);
+  await go('dsa/problems');
+  await rows.first().waitFor();
+});
+
 await step('a failed save is shown, retried, and blocks signing out until it is through', async () => {
   cloud.fail = true;
   await rows.filter({ hasText: 'Graph Valid Tree' }).locator('.dp-star').click();

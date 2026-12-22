@@ -3,12 +3,12 @@
 // The weekly review: a guided look back at one week, with what was left unfinished and what matters in the week ahead.
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { ArrowRight, ArrowUpRight, BookOpenCheck, CalendarCheck2, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CodeXml, Layers, Lightbulb, RotateCcw, Target } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpenCheck, CalendarCheck2, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CodeXml, Layers, Lightbulb, Play, RotateCcw, Target } from 'lucide-react';
 import { duration, monday, prettyTime, shift } from '@/lib/study';
 import { carryOver, insights, reviewDue, weekReview } from '@/lib/review';
 import { useDsa } from './dsa/store';
 import { kinds } from './planner';
-import { Header, IconButton, Meter, tone } from './ui';
+import { DeleteButton, Header, IconButton, Meter, tone } from './ui';
 import { Spinner, useStudy } from './workspace';
 import './review.css';
 
@@ -79,8 +79,17 @@ function ReviewOf({ start }: { start: string }) {
         </div>
         {week.segments.length > 0 && <div className="segment-legend">{week.segments.map(s => <span key={s.key} style={tone(s.color)}><i />{s.name}<b>{duration(s.seconds)}</b></span>)}</div>}
         <div className="stat-chips row wrap mt-4"><span><BookOpenCheck />{plural(week.lessons, 'lecture')} finished</span><span><CodeXml />{plural(week.solved, 'problem')} solved</span>
-          <span><RotateCcw />{plural(week.reviews, 'DSA review')}</span><span><Layers />{plural(week.cards, 'flashcard')}</span></div>
+          <span><RotateCcw />{plural(week.reviews, 'DSA review')}</span><span><Layers />{plural(week.cards, 'flashcard')}</span>
+          {week.sessions.length > 0 && <span><Target />{plural(week.sessions.length, 'study session')}</span>}</div>
       </section>
+      {week.sessions.length > 0 && <section className="card pad"><h2>Study sessions</h2>
+        <div className="mt-3">{week.sessions.map(session => <div key={session.id} className="left-row session-row"><span className="session-mark" aria-hidden><Play /></span>
+          <div className="grow min-w-0"><b>{format(parseISO(session.date), 'EEE')} · {format(new Date(session.started), 'h:mm a')} · {duration(session.seconds)} of study</b>
+            <small className="muted block">{session.steps.filter(step => step.done).length} of {plural(session.steps.length, 'step')} seen through · planned for {duration(session.minutes * 60)}</small>
+            {session.note && <p>{session.note}</p>}</div>
+          <DeleteButton label="Delete this session" detail="Only this entry goes. The study time it counted stays in your log."
+            onConfirm={() => { if (records.change(d => { delete d.sessions[session.id]; })) notify('Session deleted'); }} /></div>)}</div>
+      </section>}
       <section className="card pad"><div className="row spread"><h2>Left unfinished</h2>
         {open.length > 1 && <button className="btn small" onClick={() => carry(open.map(task => task.id))}>Plan all {open.length} again</button>}</div>
         <small className="muted">{week.left.length ? 'Planned again, a task stays on its day as not completed and a fresh copy goes to the same weekday of the coming week.' :

@@ -9,7 +9,7 @@ import { blank, dayKey, isSignature, schema, type Config, type Data } from '@/li
 import { sample } from '@/lib/sample';
 
 export type Popup = { kind: 'course' | 'category' | 'task' | 'resource' | 'plan' | 'quiz' | 'attempt' | 'search' | 'timer' | 'note' | 'chapters' | 'order' |
-  'subject' | 'examplan';
+  'subject' | 'examplan' | 'session';
   id?: string; date?: string; lesson?: string; at?: number; course?: string; category?: string; subject?: string };
 type Status = 'Local' | 'Synced' | 'Saving' | 'Retry' | 'Conflict';
 type Modify = (recipe: (data: Data) => void | Data) => boolean;

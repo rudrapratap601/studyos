@@ -19,6 +19,7 @@ import { isRevisionTask } from '@/lib/dsa';
 import { examLabel, upcomingExams } from '@/lib/subjects';
 import { useDsa, useDsaSummary } from './dsa/store';
 import { AnalyticsTabs, WeekStrip } from './review';
+import { StartSession } from './autopilot';
 
 // A twisted toroidal surface drawn as overlapping slices, independent of screen resolution.
 export const Orbit = memo(function Orbit({ variant = 0 }: { variant?: number }) {
@@ -410,7 +411,7 @@ function Goals() {
 }
 
 export function Dashboard() {
-  const { data, today, leave } = useStudy();
+  const { data, today, leave, show } = useStudy();
   const courses = data.courses.filter(c => !c.archived && c.lessons.length).sort((a, b) => b.touched - a.touched);
   const pending = courses.filter(c => c.lessons.some(l => !l.done));
   const hour = new Date().getHours();
@@ -421,7 +422,7 @@ export function Dashboard() {
     <Header title={<>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {data.name.split(' ')[0]}</>}
       subtitle={<>{format(parseISO(today), 'EEEE, MMMM d')} <span className="dot-sep">·</span> {left > 0 ? `${duration(left)} to this week’s goal` : 'Weekly goal reached'}
         {data.sample && <button className="demo" title="Open an empty personal workspace" onClick={leave}>Demo · Start fresh <ArrowRight /></button>}</>}
-      actions={<NewCourse />} />
+      actions={<><button type="button" className="btn" onClick={() => show({ kind: 'course' })}><Plus />Add course</button><StartSession /></>} />
     <WeekStrip />
     <div className="bento">
       <div className="b-hero"><Continue courses={pending.length ? pending : courses} /></div>

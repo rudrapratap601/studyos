@@ -19,6 +19,7 @@ import { Classroom, Notes, NoteDialog, Saved } from './classroom';
 import { Planner, PlanEditor, TaskEditor } from './planner';
 import { SubjectEditor, SubjectPlanner, Subjects } from './subjects';
 import { WeeklyReview } from './review';
+import { AutopilotProvider, SessionBar, SessionStart } from './autopilot';
 import { Resources, Quizzes, ResourceForm, QuizForm, Attempt } from './practice';
 import { ChapterDialog } from './chapters';
 import { TimerDialog, TimerFloat, TimerMini, TimerProvider } from './timer';
@@ -70,6 +71,7 @@ function CommandMenu() {
     { name: 'Start DSA practice', icon: Play, type: 'Action', key: 'practise session timed random weak topics', run: () => go('dsa/practice') },
     { name: 'Study flashcards', icon: Layers, type: 'Action', key: 'cards review spaced repetition deck', run: () => go('dsa/cards/review') },
     { name: 'Open Pomodoro timer', icon: Timer, type: 'Action', key: 'focus timer', run: () => show({ kind: 'timer' }) },
+    { name: 'Start a study session', icon: Play, type: 'Action', key: 'autopilot focus studying session begin', run: () => show({ kind: 'session' }) },
     { name: 'Weekly review', icon: ChartNoAxesCombined, type: 'Page', key: 'week reflect priorities carry over planned done', run: () => go('analytics/review') },
     ...navigation.map(([key, name, icon]) => ({ name, icon, type: 'Page', run: () => go(key) })),
     { name: 'SPARK OS', icon: ArrowUpRight, type: 'Opens in a new tab', key: 'spark goals habits plan my day', run: () => { window.open(sparkOS, '_blank', 'noopener,noreferrer'); show(); } },
@@ -192,7 +194,7 @@ function Dialogs() {
   if (!popup) return null;
   const dialogs = { course: CourseEditor, category: Categories, plan: PlanEditor, task: TaskEditor,
     search: CommandMenu, resource: ResourceForm, quiz: QuizForm, attempt: Attempt, note: NoteDialog,
-    chapters: ChapterDialog, order: CourseOrder, subject: SubjectEditor, examplan: SubjectPlanner, timer: null };
+    chapters: ChapterDialog, order: CourseOrder, subject: SubjectEditor, examplan: SubjectPlanner, session: SessionStart, timer: null };
   const Component = dialogs[popup.kind];
   return Component ? <Component key={`${popup.kind}-${popup.id}`} /> : null;
 }
@@ -266,7 +268,7 @@ export default function Shell() {
     analytics: route[1] === 'review' ? <WeeklyReview /> : <Analytics />, dsa: <Dsa />, resources: <Resources />, quizzes: <Quizzes />, saved: <Saved />,
     settings: <SettingsPage />, learn: <Classroom key={route[1]} />, subjects: <Subjects />,
   };
-  return <MotionConfig reducedMotion="user"><TimerProvider title={learning ? 'Classroom' : title}>
+  return <MotionConfig reducedMotion="user"><TimerProvider title={learning ? 'Classroom' : title}><AutopilotProvider>
     <div className={`app-shell ${expanded ? '' : 'slim'} ${mobile ? 'mobile-open' : ''}`}>
     {mobile && <button className="scrim" onClick={() => setMobile(false)} aria-label="Close navigation" />}
     <aside className="sidebar"><div className="brand-line"><a href="#dashboard" aria-label="StudyOS home"><Logo /></a>
@@ -298,7 +300,7 @@ export default function Shell() {
     </motion.main></div>
     <Dialogs />
     {popup?.kind === 'timer' && <TimerDialog />}
-    <TimerFloat />
+    <SessionBar idle={<TimerFloat />} />
     <WatchFloat />
-  </div></TimerProvider></MotionConfig>;
+  </div></AutopilotProvider></TimerProvider></MotionConfig>;
 }

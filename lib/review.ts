@@ -62,6 +62,7 @@ export function weekReview(data: Data, records: Dsa, start: string, today: strin
     solved: problems.filter(problem => problem.solved && within(problem.solved)).length, attempts: attempts.length,
     reviews: sum(problems.map(problem => problem.revision.history.filter(entry => within(entry.date)).length)),
     cards: sum(cards.map(card => card.revision.history.filter(entry => within(entry.date)).length)),
+    sessions: Object.values(records.sessions).filter(session => within(session.date)).sort((a, b) => a.started - b.started),
   };
 }
 export type Week = ReturnType<typeof weekReview>;

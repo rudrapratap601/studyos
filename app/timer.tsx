@@ -8,7 +8,8 @@ import { IconButton, Modal } from './ui';
 
 export type Phase = 'focus' | 'short' | 'long';
 export const phaseNames: Record<Phase, string> = { focus: 'Focus', short: 'Short break', long: 'Long break' };
-type Clock = { phase: Phase; left: number; until: number; round: number; started: boolean };
+// `span` is the length of a phase that was started with a length of its own (a step of a study session), in seconds.
+type Clock = { phase: Phase; left: number; until: number; round: number; started: boolean; span?: number };
 const storageKey = 'studyos.timer';
 const presets: [string, Pick<TimerSettings, 'focus' | 'short' | 'long'>][] = [
   ['Classic 25/5', { focus: 25, short: 5, long: 15 }], ['Deep work 50/10', { focus: 50, short: 10, long: 20 }],
@@ -19,6 +20,13 @@ type TimerApi = {
   phase: Phase; remaining: number; total: number; running: boolean; started: boolean; round: number; settings: TimerSettings;
   start: () => void; pause: () => void; reset: () => void; skip: () => void; choose: (phase: Phase) => void;
   adjust: (minutes: number) => void; configure: (patch: Partial<TimerSettings>) => void;
+  // For a study session, which runs its steps on this clock: `run` starts a phase of a given length at once, and while
+  // `own` holds a handler, a phase that runs out calls it and waits, where the Pomodoro would move on to a break.
+  run: (phase: Phase, seconds: number) => void; own: (handler: (() => void) | null) => void; owned: boolean;
+  // The saved clock has been read, and the phase under way has a length of its own.
+  ready: boolean; custom: boolean;
+  // A message as a toast, and as a desktop notification too when StudyOS is in the background and those are switched on.
+  announce: (message: string) => void;
 };
 const TimerContext = createContext<TimerApi | null>(null);
 export function useTimer() {
@@ -31,7 +39,8 @@ function restore(): Clock | null {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved && ['focus', 'short', 'long'].includes(saved.phase) && [saved.left, saved.until, saved.round].every(Number.isFinite)) {
-      return { ...saved, started: !!saved.started || saved.until > 0 };
+      return { phase: saved.phase, left: saved.left, until: saved.until, round: saved.round, started: !!saved.started || saved.until > 0,
+        ...(Number.isFinite(saved.span) && saved.span > 0 ? { span: saved.span } : {}) };
     }
   } catch {}
   return null;
@@ -47,8 +56,10 @@ export function TimerProvider({ title, children }: { title: string; children: Re
   const audio = useRef<AudioContext | null>(null);
   // Nothing is written back until the saved clock has been read, so a development double-mount cannot overwrite it.
   const [loaded, setLoaded] = useState(false);
+  const owner = useRef<(() => void) | null>(null);
+  const [owned, setOwned] = useState(false);
   const running = clock.until > 0;
-  const total = settings[clock.phase] * 60;
+  const total = clock.span ?? settings[clock.phase] * 60;
   const remaining = running ? Math.max(0, Math.ceil((clock.until - now) / 1000)) : clock.left;
 
   useEffect(() => {
@@ -99,18 +110,27 @@ export function TimerProvider({ title, children }: { title: string; children: Re
     return { phase, round: state.phase === 'long' ? 0 : round, left: settings[phase] * 60, until, started: until > 0 };
   }, [settings]);
 
-  const finish = useCallback((state: Clock) => {
-    log(state, state.until);
-    const next = advance(state, true);
-    setClock(next);
-    chime();
-    const message = state.phase === 'focus' ? `Focus session done! ${phaseNames[next.phase]} ${next.until ? 'started' : 'is next'}.` :
-      `Break over. ${next.until ? 'Focus started.' : 'Ready to focus?'}`;
+  const announce = useCallback((message: string) => {
     notify(message);
     if (settings.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       new Notification('StudyOS', { body: message, icon: '/icon.svg' });
     }
-  }, [advance, chime, log, notify, settings.notify]);
+  }, [notify, settings.notify]);
+
+  const finish = useCallback((state: Clock) => {
+    log(state, state.until);
+    // A study session decides what follows its own steps: the clock stops at zero and the session is told.
+    if (owner.current) {
+      setClock({ ...state, left: 0, until: 0 });
+      chime();
+      return owner.current();
+    }
+    const next = advance(state, true);
+    setClock(next);
+    chime();
+    announce(state.phase === 'focus' ? `Focus session done! ${phaseNames[next.phase]} ${next.until ? 'started' : 'is next'}.` :
+      `Break over. ${next.until ? 'Focus started.' : 'Ready to focus?'}`);
+  }, [advance, announce, chime, log]);
 
   const latest = useRef({ clock, finish, log });
   latest.current = { clock, finish, log };
@@ -127,9 +147,11 @@ export function TimerProvider({ title, children }: { title: string; children: Re
   }, [running]);
 
   useEffect(() => { setFocusing(running && clock.phase === 'focus'); }, [running, clock.phase, setFocusing]);
+  // A step of a study session that has run out waits for you, and says so on the tab as well.
+  const over = owned && !running && clock.left <= 0;
   useEffect(() => {
-    document.title = running ? `${stamp(remaining)} · ${phaseNames[clock.phase]} · StudyOS` : `${title} · StudyOS`;
-  }, [running, remaining, clock.phase, title]);
+    document.title = running ? `${stamp(remaining)} · ${phaseNames[clock.phase]} · StudyOS` : over ? 'Time’s up · StudyOS' : `${title} · StudyOS`;
+  }, [running, remaining, clock.phase, title, over]);
   useEffect(() => {
     const save = () => latest.current.log(latest.current.clock, Date.now());
     window.addEventListener('pagehide', save);
@@ -140,25 +162,63 @@ export function TimerProvider({ title, children }: { title: string; children: Re
     log(state, Date.now());
     return { ...state, left: running ? remaining : state.left, until: 0 };
   };
+  // While a session runs on the clock, the Pomodoro's own moves between phases are left alone.
+  const free = () => {
+    if (owner.current) notify('A study session is running. End it from the session bar first.');
+    return !owner.current;
+  };
   const api: TimerApi = {
     phase: clock.phase, remaining, total, running, started: clock.started || running, round: clock.round, settings,
-    start: () => {
+    owned, ready: loaded, custom: clock.span !== undefined, announce,
+    own: handler => {
+      owner.current = handler;
+      setOwned(!!handler);
+    },
+    run: (phase, seconds) => {
       try {
         audio.current ??= new AudioContext();
         void audio.current.resume();
       } catch {}
-      checkpoint.current = Date.now();
-      setNow(Date.now());
-      setClock(c => ({ ...c, until: Date.now() + Math.max(1, c.left) * 1000, started: true }));
+      // One reading of the time for the clock and for what is shown of it, so a five-minute step opens on 5:00, not 5:01.
+      const at = Date.now();
+      log(clock, at);
+      checkpoint.current = at;
+      setNow(at);
+      setClock(c => ({ phase, round: c.round, left: seconds, span: seconds, until: at + Math.max(1, seconds) * 1000, started: true }));
+    },
+    start: () => {
+      // A session's step that has run out is given more time, or left, from the session's own bar.
+      if (over) return notify('This step’s time is up. Add time or move on from the session bar.');
+      try {
+        audio.current ??= new AudioContext();
+        void audio.current.resume();
+      } catch {}
+      const at = Date.now();
+      checkpoint.current = at;
+      setNow(at);
+      setClock(c => ({ ...c, until: at + Math.max(1, c.left) * 1000, started: true }));
     },
     pause: () => setClock(stop(clock)),
-    reset: () => setClock({ ...stop(clock), left: total, started: false }),
-    skip: () => setClock(advance(stop(clock), false)),
-    choose: phase => setClock({ ...stop(clock), phase, left: settings[phase] * 60, started: false }),
+    reset: () => free() && setClock({ ...stop(clock), left: settings[clock.phase] * 60, span: undefined, started: false }),
+    skip: () => free() && setClock(advance(stop(clock), false)),
+    choose: phase => {
+      if (!free()) return;
+      // Stopping first logs the focus time up to now; the chosen phase then starts from its own full length.
+      stop(clock);
+      setClock({ phase, round: clock.round, until: 0, left: settings[phase] * 60, started: false });
+    },
     adjust: minutes => {
       const shift = minutes * 60;
-      if (running) setClock(c => ({ ...c, until: Math.max(Date.now() + 60000, c.until + shift * 1000) }));
-      else setClock(c => ({ ...c, left: Math.min(240 * 60, Math.max(60, c.left + shift)) }));
+      // A phase with a length of its own changes by as much as the time left really did, so the time it has run stays the same.
+      const span = (c: Clock, by: number) => c.span === undefined ? {} : { span: Math.max(1, Math.round(c.span + by)) };
+      if (running) setClock(c => {
+        const until = Math.max(Date.now() + 60000, c.until + shift * 1000);
+        return { ...c, ...span(c, (until - c.until) / 1000), until };
+      });
+      else setClock(c => {
+        const left = Math.min(240 * 60, Math.max(60, c.left + shift));
+        return { ...c, ...span(c, left - c.left), left };
+      });
     },
     configure: patch => {
       if (!change(d => { Object.assign(d.timer, patch); })) return;

@@ -28,6 +28,7 @@ Everything runs on free tiers: **Vercel Hobby** (hosting), **Supabase Free** (lo
 | Insight | Bento dashboard: today's task table with live status, Gantt-style schedule, learning time split by category, focus dial, GitHub/LeetCode-style activity calendar (year or 30 weeks, streaks, tooltips), plus study/focus/video analytics |
 | Weekly review | Beside the analytics overview: the week's tasks done, left waiting and not completed, study time against your goal day by day, and up to three plain observations (a pattern in what was not done, an exam coming up, reviews piling up). What was left can be planned again for the coming week in one click, and your notes and three priorities are saved per week; the dashboard reminds you on the review day (Sunday unless you change it) and shows the priorities through the week |
 | Pomodoro | Custom focus, short and long break lengths, presets, long break after N sessions, ±5 min, skip, auto-start, chime, optional desktop notification, floating mini timer, survives refresh; focus time counts toward goals |
+| Study session | “Start studying” on the dashboard asks how long you have (25, 50 or 90 minutes, or a length of your own) and lays the time out: the DSA reviews and flashcards that are due, then the task planned for now (or a course or subject under way, or free study), a practice problem from your weakest topic when there is room, and a break in a long session. A bar then walks you through the steps on the Pomodoro clock and opens the right screen for each. A step whose time is up waits for you instead of moving on by itself; you can add five minutes, move on early, pause, or end the session, and fold the bar down to a small clock in the corner (it starts that way in a short window and on a phone). The wrap-up tells each step in a line, asks how the planned task went, and keeps the session with a note of your own, listed in the weekly review |
 | Design | Warm Paper (light) and Matte Carbon (dark) themes with an animated circular theme switch, serif display type, signature terracotta accent (or your own), no theme flash on load |
 | Everywhere | Ctrl/⌘ + K quick access (lectures, topics, notes, problems…), JSON backup/restore |
 | SPARK OS | A link in the sidebar and in quick access opens [SPARK OS](https://sparkos-iota.vercel.app/), the companion app for goals, habits and planning the day, in a new tab. The address is one constant at the top of `app/shell.tsx` |
@@ -121,6 +122,9 @@ app/
   planner.tsx         calendar, tasks and automatic planner
   chapters.tsx        topic editor and topic list for split videos
   timer.tsx           Pomodoro timer, floating widget and settings
+  autopilot.tsx       study session: the plan for the time you have, the bar that walks through it, the wrap-up
+  subjects.tsx        college subjects: syllabus, units and topics, exam plan
+  review.tsx          weekly review, and its strip on the dashboard
   practice.tsx        resources, quizzes
   editor.tsx          rich text editor shared by lecture notes and the DSA notebook
   dsa/                the DSA section, loaded on first use
@@ -155,6 +159,10 @@ lib/
   dsa-awards.ts       achievements: the number behind each one and the levels reached
   dsa-insights.ts     mastery, goals, analytics, suggestions and practice queues, all derived from the records
   dsa-sql.ts          the study_records table (the same text as in supabase.sql)
+  subjects.ts         subject shape, syllabus reading, progress and the exam plan
+  review.ts           a week in numbers, what stood out in it, carrying tasks over
+  autopilot.ts        the steps of a study session for the time you have
+  session.ts          the record of a finished study session
   sample.ts           demo workspace
 public/brand/         logo, mark and app icons (SVG + PNG)
 supabase.sql          tables and row-level security
@@ -165,5 +173,6 @@ tests/                unit and browser tests
 
 - Videos play through YouTube's official embedded player, so YouTube still controls ads and end-screen suggestions inside the player. Some videos disallow embedding; the classroom then offers an “Open on YouTube” link.
 - Watch time is counted while a video plays inside StudyOS; focus time counts while the timer runs.
+- A study session under way is kept in the browser it was started in, so it survives a refresh but does not follow you to another device. Once saved, it is a record like any other.
 - A topic is ticked off automatically when playback runs continuously past its end. Jumping ahead does not tick it; you can always tick topics by hand.
 - Saves are version-checked. If the same workspace was changed in another tab or device, StudyOS stops and lets you export your edits before reloading, instead of overwriting.

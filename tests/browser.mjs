@@ -1685,6 +1685,252 @@ await step('running timer survives a refresh and shows the floating widget', asy
 }, timer);
 await timerContext.close();
 
+// A study session runs on the same kind of clock, set to noon so its plan does not depend on when the tests run.
+const sessionContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const study = await sessionContext.newPage();
+study.setDefaultTimeout(12000);
+study.on('pageerror', e => errors.push(String(e)));
+const noon = new Date();
+noon.setHours(12, 0, 0, 0);
+await study.clock.install({ time: noon });
+await study.goto(`${base}/app#dashboard`, { waitUntil: 'networkidle' });
+
+await step('a study session plans the time you have, waits at the end of each step and is saved with what was done', async () => {
+  const sheet = study.locator('[role="dialog"]');
+  const bar = study.locator('.auto-bar');
+  const clock = bar.locator('.auto-clock');
+  const kinds = () => sheet.locator('.auto-plan li').evaluateAll(rows => rows.map(row => row.dataset.kind));
+  const planned = async () => (await sheet.locator('.auto-plan .auto-minutes').allInnerTexts()).reduce((sum, text) => sum + parseInt(text, 10), 0);
+  const choose = async name => {
+    const value = await sheet.locator('label:has-text("Main work") option').evaluateAll((options, start) =>
+      options.find(option => option.textContent.startsWith(start) || option.value.startsWith(start)).value, name);
+    await sheet.locator('label:has-text("Main work") select').selectOption(value);
+  };
+
+  // What is due comes first, then the task whose time has come; a longer session has room for practice and a break.
+  await study.locator('.page-head button:has-text("Start studying")').click();
+  await sheet.locator('.auto-plan li').first().waitFor();
+  assert.deepEqual(await kinds(), ['reviews', 'cards', 'task']);
+  assert.equal(await planned(), 25);
+  assert.match(await sheet.locator('.auto-plan li').first().innerText(), /^Review \d+ DSA problems?\s+Spaced revision that is due\s+5 min$/);
+  await sheet.locator('.segmented button:has-text("50 min")').click();
+  assert.deepEqual(await kinds(), ['reviews', 'cards', 'task', 'practice']);
+  assert.equal(await planned(), 50);
+  await sheet.locator('.segmented button:has-text("90 min")').click();
+  assert.deepEqual((await kinds()).filter(kind => kind === 'break' || kind === 'practice'), ['break', 'practice'], 'the break comes before the practice problem');
+  assert.equal(await planned(), 90);
+  // A length of your own; a part can be left out, and its time goes to the main work.
+  await sheet.locator('input[aria-label="Minutes"]').fill('40');
+  assert.deepEqual([await kinds(), await planned()], [['reviews', 'cards', 'task'], 40]);
+  assert.equal(await sheet.locator('.segmented .selected').count(), 0, 'none of the three lengths is the one in use');
+  await sheet.locator('button[aria-label="Leave out the flashcards"]').click();
+  assert.deepEqual([await kinds(), await planned()], [['reviews', 'task'], 40]);
+  assert.match(await sheet.locator('.auto-out').innerText(), /^Left out: the flashcards\./);
+  await sheet.locator('.auto-out button:has-text("Put back")').click();
+  assert.deepEqual(await kinds(), ['reviews', 'cards', 'task']);
+  // The main work can be anything under way: here, a college subject.
+  await choose('subject:');
+  await sheet.locator('.segmented button:has-text("25 min")').click();
+  assert.deepEqual([await kinds(), await planned()], [['reviews', 'cards', 'subject'], 25]);
+  assert.match(await sheet.locator('.auto-plan li').last().innerText(), /^Software Engineering\s+Next · /);
+  await sheet.locator('button[type="submit"]').click();
+
+  // The first step opens its screen and starts the Pomodoro clock at the step's own length.
+  await bar.waitFor();
+  await study.waitForURL(/#dsa\/revision\/session$/);
+  assert.match(await bar.innerText(), /^Step 1 of 3 · Spaced revision that is due\s+Review \d+ DSA problems?\s+(5:00|4:5\d)/);
+  assert.match(await study.locator('.toast').innerText(), /^Review \d+ DSA problems? · 5 min$/);
+  assert.equal(await study.locator('.timer-float').count(), 0, 'the bar stands in for the floating timer');
+  await study.clock.runFor(60000);
+  assert.match(await clock.innerText(), /^(4:00|3:5\d)$/);
+  assert.match(await study.title(), /^(4:00|3:5\d) · Focus · StudyOS$/);
+  // Folded, the bar is the clock and the way on, in the corner; a click on the clock opens it again.
+  const pill = study.locator('.auto-bar.small');
+  await bar.locator('button[aria-label="Fold the bar down to the clock"]').click();
+  assert.match(await pill.innerText(), /^(4:00|3:5\d)\s+Next$/);
+  assert.match(await pill.locator('.auto-open').getAttribute('aria-label'), /^Step 1 of 3: Review \d+ DSA problems?\. (4:00|3:5\d) left\. Show the session bar$/);
+  assert.equal(await study.locator('.auto-step').count(), 0);
+  await pill.locator('.auto-open').click();
+  await bar.locator('.auto-step').waitFor();
+  // A click on the bar does not keep the keyboard there: Space still belongs to the review under it.
+  await bar.locator('.auto-more').click();
+  assert.match(await clock.innerText(), /^(9:00|8:5\d)$/);
+  await study.keyboard.press('Space');
+  await study.locator('.page button:has-text("Show my solution")').waitFor({ state: 'detached' });
+  assert.match(await clock.innerText(), /^(9:00|8:5\d)$/, 'the five minutes were added once');
+  await bar.locator('button:has-text("Next")').click();
+  await study.waitForURL(/#dsa\/cards\/review$/);
+  assert.match(await bar.innerText(), /^Step 2 of 3 · Flashcards that are due\s+\d+ flashcards?\s+(2:00|1:5\d)/);
+  assert.match(await study.locator('.toast').innerText(), /^\d+ flashcards? · 2 min$/);
+
+  // A step whose time runs out waits where it is: nothing is taken away from you, and no time is counted.
+  // A folded bar opens by itself to say so.
+  await bar.locator('button[aria-label="Fold the bar down to the clock"]').click();
+  await pill.waitFor();
+  await study.clock.runFor(121000);
+  await bar.locator('.auto-state:has-text("Time’s up · Next: Software Engineering")').waitFor();
+  assert.equal(await bar.locator('button[aria-label="Fold the bar down to the clock"]').count(), 0);
+  assert.deepEqual([await bar.getAttribute('data-over'), await clock.innerText()], ['true', '0:00']);
+  assert.match(study.url(), /#dsa\/cards\/review$/);
+  assert.equal(await study.title(), 'Time’s up · StudyOS');
+  assert.equal(await bar.locator('button[aria-label="Pause the session"], button[aria-label="Resume the session"]').count(), 0);
+  await study.clock.runFor(300000);
+  assert.deepEqual([await bar.getAttribute('data-over'), await clock.innerText()], ['true', '0:00']);
+  await study.locator('.focus-mini button[aria-label="Start timer"]').click();
+  await study.locator('.toast:has-text("This step’s time is up")').waitFor();
+  // Five more minutes go to the same step, and the bar folds down again as it was left.
+  await bar.locator('.auto-more').click();
+  assert.match(await pill.innerText(), /^(5:00|4:5\d)\s+Next$/);
+  await pill.locator('.auto-open').click();
+  assert.equal(await bar.getAttribute('data-over'), 'false');
+  await study.clock.runFor(60000);
+  // Paused, the step keeps its time; while the session holds the clock, the Pomodoro's own moves are refused.
+  await bar.locator('button[aria-label="Pause the session"]').click();
+  const held = await clock.innerText();
+  assert.match(held, /^(4:00|3:5\d)$/);
+  await study.clock.runFor(30000);
+  assert.equal(await clock.innerText(), held);
+  await bar.locator('button[aria-label="Resume the session"]').click();
+  await study.locator('.focus-mini button[aria-label="Focus timer"]').click();
+  const pomodoro = study.locator('.timer-dialog');
+  await pomodoro.locator('button:has-text("Reset")').click();
+  await study.locator('.toast:has-text("A study session is running")').waitFor();
+  await pomodoro.locator('button:has-text("Skip to break")').click();
+  assert.equal(await pomodoro.locator('.segmented .selected').innerText(), 'Focus');
+  assert.match(await pomodoro.locator('.big-clock').innerText(), /^(4:00|3:[45]\d)$/, 'the step still has its time');
+  await study.keyboard.press('Escape');
+  await pomodoro.waitFor({ state: 'detached' });
+
+  // The last step, a reload in the middle of it, and the way back to it from the dashboard.
+  await bar.locator('button:has-text("Next")').click();
+  await study.waitForURL(/#subjects\/[\w-]+$/);
+  assert.match(await bar.innerText(), /^Step 3 of 3 · Next · [^\n]+\s+Software Engineering\s+(18:00|17:5\d)/);
+  assert.equal(await bar.locator('button:has-text("Finish")').count(), 1);
+  await study.clock.runFor(120000);
+  await study.reload({ waitUntil: 'networkidle' });
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /^Step 3 of 3[\s\S]*Software Engineering\s+(16:00|15:[45]\d)/);
+  await study.evaluate(() => { location.hash = 'dashboard'; });
+  await study.locator('.page-head button:has-text("Session running")').click();
+  await study.waitForURL(/#subjects\/[\w-]+$/);
+  // One session at a time: asked for again from quick access, it leads back to the one under way.
+  await study.evaluate(() => { location.hash = 'notes'; });
+  await study.keyboard.press('Control+k');
+  await study.locator('input[aria-label="Quick access"]').fill('start a study session');
+  await study.locator('.command-list button:has-text("Start a study session")').waitFor();
+  await study.keyboard.press('Enter');
+  await sheet.locator('p:has-text("A session is already under way: Software Engineering.")').waitFor();
+  await sheet.locator('button:has-text("Back to the session")').click();
+  await study.waitForURL(/#subjects\/[\w-]+$/);
+  await sheet.waitFor({ state: 'detached' });
+
+  // Ending early is asked about first. The wrap-up tells each step in a line, and the session is kept as one record.
+  const ask = study.locator('[role="alertdialog"]');
+  await bar.locator('button[aria-label="End the session"]').click();
+  assert.match(await ask.innerText(), /^End the session here\?\s+The time you have put in is kept/);
+  await ask.locator('button:has-text("Keep going")').click();
+  await ask.waitFor({ state: 'detached' });
+  assert.equal(await bar.count(), 1);
+  await bar.locator('button[aria-label="End the session"]').click();
+  await ask.locator('button:has-text("End session")').click();
+  await sheet.locator('.auto-total').waitFor();
+  const told = (await sheet.locator('.auto-plan li').allInnerTexts()).map(text => text.replace(/\s+/g, ' '));
+  assert.match(told[0], /^Review \d+ DSA problems? Done · 1m$/);
+  assert.match(told[1], /^\d+ flashcards? Done · 3m$/, 'the two minutes that ran out and the one of the five more');
+  assert.match(told[2], /^Software Engineering Cut short · 2m$/);
+  assert.match(await sheet.locator('.auto-total').innerText(), /^6m\s+of study in a session planned for 25m$/);
+  assert.equal(await sheet.locator('.auto-outcome').count(), 0, 'no planned task was part of this session');
+  await sheet.locator('label:has-text("One line about this session") input').fill('Units one and two are clear now.');
+  await sheet.locator('button:has-text("Save session")').click();
+  await study.locator('.toast:has-text("Session saved")').waitFor();
+  await bar.waitFor({ state: 'detached' });
+  assert.equal(await study.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('studyos.session.')).length), 0, 'nothing of the session is left under way');
+  await study.evaluate(day => { location.hash = `analytics/review/${day}`; }, dayKey());
+  const kept = study.locator('.session-row');
+  await kept.waitFor();
+  assert.match((await kept.innerText()).replace(/\s+/g, ' '), /^[A-Z][a-z]{2} · 12:00 PM · 6m of study 2 of 3 steps seen through · planned for 25m Units one and two are clear now\.$/);
+  assert.match(await study.locator('.stat-chips').innerText(), /1 study session/);
+
+  // A second session on a planned task with no screen of its own: skipped steps are told as skipped, Finish ends it without
+  // a question, and the wrap-up asks how the task went.
+  await study.evaluate(() => { location.hash = 'dashboard'; });
+  await study.locator('.page-head button:has-text("Start studying")').click();
+  await choose('Solve two array problems');
+  assert.deepEqual(await kinds(), ['reviews', 'cards', 'task']);
+  await sheet.locator('button[type="submit"]').click();
+  await study.waitForURL(/#dsa\/revision\/session$/);
+  await bar.locator('button:has-text("Next")').click();
+  await study.waitForURL(/#dsa\/cards\/review$/);
+  await bar.locator('button:has-text("Next")').click();
+  await bar.locator('b:has-text("Solve two array problems")').waitFor();
+  assert.match(study.url(), /#dsa\/cards\/review$/, 'a step with no screen of its own stays where you are');
+  assert.equal(await bar.locator('.auto-step').isDisabled(), true);
+  await study.clock.runFor(61000);
+  await bar.locator('button:has-text("Finish")').click();
+  await sheet.locator('.auto-total').waitFor();
+  assert.deepEqual((await sheet.locator('.auto-plan li .auto-minutes').allInnerTexts()).map(text => text.trim()), ['Skipped', 'Skipped', 'Done · 1m']);
+  const outcome = sheet.locator('.auto-outcome');
+  assert.equal(await outcome.locator('b').innerText(), 'Solve two array problems');
+  assert.equal(await outcome.locator('.selected').innerText(), 'Still to do');
+  await outcome.locator('button:has-text("Done")').click();
+  assert.equal(await outcome.locator('.selected').innerText(), 'Done');
+  await sheet.locator('button:has-text("Save session")').click();
+  await bar.waitFor({ state: 'detached' });
+  await study.evaluate(() => { location.hash = 'dashboard'; });
+  await study.locator('.today-row.finished', { hasText: 'Solve two array problems' }).waitFor();
+
+  // In a short window the bar starts folded, and its Next moves the session on all the same.
+  await study.setViewportSize({ width: 1366, height: 700 });
+  await study.locator('.page-head button:has-text("Start studying")').click();
+  await sheet.locator('button[type="submit"]').click();
+  await pill.waitFor();
+  await study.waitForURL(/#dsa\/revision\/session$/);
+  await pill.locator('button:has-text("Next")').click();
+  await study.waitForURL(/#dsa\/cards\/review$/);
+  // Away for longer than the step had left (a closed lid, a tab the browser put to sleep): back, the step is found run
+  // out, and the folded bar has opened to say so.
+  await study.goto('about:blank');
+  await study.clock.runFor(180000);
+  await study.goto(`${base}/app#dsa/cards/review`, { waitUntil: 'networkidle' });
+  await bar.locator('.auto-state:has-text("Time’s up · Next: Backpropagation calculus")').waitFor();
+  assert.match(await bar.innerText(), /^Step 2 of 3 · /);
+  // Ended there, the step whose time ran out counts as done. Discard keeps nothing of the session.
+  await bar.locator('button[aria-label="End the session"]').click();
+  assert.match(await ask.innerText(), /^End the session here\?\s+1 step is still ahead\. /);
+  await ask.locator('button:has-text("End session")').click();
+  await sheet.locator('.auto-total').waitFor();
+  assert.deepEqual((await sheet.locator('.auto-plan li .auto-minutes').allInnerTexts()).map(text => text.trim()), ['Skipped', 'Done · 2m', 'Not reached']);
+  // The wrap-up waits in every tab that is open; answered in one, it is over in the others too.
+  const other = await sessionContext.newPage();
+  await other.goto(`${base}/app#dashboard`, { waitUntil: 'networkidle' });
+  await other.locator('[role="dialog"] .auto-total').waitFor();
+  await sheet.locator('button:has-text("Discard")').click();
+  await sheet.waitFor({ state: 'detached' });
+  await other.locator('[role="dialog"]').waitFor({ state: 'detached' });
+  await other.close();
+  assert.equal(await bar.count(), 0);
+
+  // Ended in its first minute, a session leaves nothing behind; a deleted one is gone from its week.
+  await study.evaluate(() => { location.hash = 'dashboard'; });
+  await study.locator('.page-head button:has-text("Start studying")').click();
+  await sheet.locator('button[type="submit"]').click();
+  await pill.waitFor();
+  await study.clock.runFor(20000);
+  await pill.locator('.auto-open').click();
+  await bar.locator('button[aria-label="End the session"]').click();
+  await study.locator('.toast:has-text("Under a minute of study, so nothing was saved")').waitFor();
+  assert.deepEqual([await bar.count(), await sheet.count(), await ask.count()], [0, 0, 0]);
+  await study.evaluate(day => { location.hash = `analytics/review/${day}`; }, dayKey());
+  await kept.first().waitFor();
+  assert.equal(await kept.count(), 2);
+  await kept.first().locator('button[aria-label="Delete this session"]').click();
+  await ask.locator('button:has-text("Delete")').click();
+  await study.locator('.toast:has-text("Session deleted")').waitFor();
+  assert.equal(await kept.count(), 1);
+  assert.doesNotMatch(await kept.innerText(), /Units one and two/);
+}, study);
+await sessionContext.close();
+
 await browser.close();
 if (errors.length) console.log('Console errors:\n' + errors.slice(0, 10).join('\n'));
 if (results.some(r => r.startsWith('FAIL')) || errors.length) process.exit(1);

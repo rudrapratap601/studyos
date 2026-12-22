@@ -1,0 +1,85 @@
+/* The study session: the plan in its dialogs, and the bar that shows the step under way. */
+.auto-lengths { display: flex; align-items: center; gap: 12px; }
+.state-field .auto-lengths .segmented { flex: 1; width: auto; min-width: 0; }
+.auto-length { display: flex; flex-direction: row; flex-shrink: 0; align-items: center; gap: 7px; font-weight: 450; color: var(--muted); }
+.auto-length input { width: 68px; min-height: 36px; padding: 6px 9px; }
+.auto-plan { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
+.auto-plan li { display: flex; align-items: center; gap: 11px; padding: 6px 8px 6px 9px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-canvas); }
+.auto-plan b { font-size: 13.5px; font-weight: 570; }
+.auto-plan small { font-size: 12px; }
+.auto-icon { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 9px; color: var(--accent); background: var(--wash); }
+.auto-icon .lucide { width: 15px; height: 15px; }
+.auto-plan [data-kind=break] .auto-icon { color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--card)); }
+.auto-plan [data-done=true] .auto-icon { color: #fff; background: var(--good); }
+.auto-plan [data-done=false] b { color: var(--muted); }
+.auto-minutes { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mid); }
+.auto-plan .icon-btn, .auto-gap { flex-shrink: 0; width: 28px; height: 28px; }
+.auto-plan .icon-btn .lucide { width: 15px; height: 15px; }
+/* The wrap-up tells each step in one line. */
+.auto-plan.brief li { padding: 7px 12px 7px 9px; }
+.auto-plan.brief .auto-icon { width: 24px; height: 24px; border-radius: 8px; }
+.auto-plan.brief .auto-icon .lucide { width: 13px; height: 13px; }
+.auto-plan.brief .auto-minutes { font-weight: 500; }
+.auto-plan.brief [data-done=true] .auto-minutes { color: var(--ink); }
+.auto-out { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.auto-total { color: var(--muted); font-size: 14.5px; }
+.auto-total strong { margin-right: 4px; font: 400 32px/1.1 var(--font-serif), Georgia, serif; color: var(--ink); }
+.auto-outcome { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.auto-outcome b { min-width: 120px; font-size: 13.5px; font-weight: 560; color: var(--ink); }
+
+/* Centred under the page (beside the sidebar) by its margins: the way in animates `transform`, which centring must not rely on. */
+.auto-bar { position: fixed; inset: auto 12px 18px calc(var(--side, 0px) + 12px); z-index: 25; display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: min(760px, calc(100% - var(--side, 0px) - 24px)); margin-inline: auto; padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--glass-strong, var(--card)); backdrop-filter: blur(26px) saturate(1.5);
+  box-shadow: var(--glass-shine, 0 0 0 0 transparent), var(--shadow-lg); animation: move-in .25s ease both; transition: border-color .2s ease; }
+/* One dot a step, in columns of six so a long session does not make the bar taller. */
+.auto-dots { display: grid; grid-template-rows: repeat(var(--rows, 6), 4px); grid-auto-flow: column; grid-auto-columns: 4px; gap: 2px 3px; }
+.auto-dots i { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.auto-dots i[data-state=done] { background: var(--good); }
+.auto-dots i[data-state=now] { background: var(--accent); }
+.auto-step { display: flex; flex-direction: column; min-width: 0; max-width: 300px; text-align: left; }
+.auto-step:disabled { opacity: 1; cursor: default; }
+.auto-step small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auto-step b { font-size: 14px; font-weight: 600; }
+.auto-step:not(:disabled):hover b { color: var(--accent); }
+.auto-clock { padding: 0 6px; font: 500 22px/1 var(--font-geist-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.auto-bar[data-kind=break] .auto-clock { color: var(--good); }
+.auto-bar .icon-btn { width: 32px; height: 32px; }
+.auto-more { gap: 2px; padding-inline: 9px; font-variant-numeric: tabular-nums; }
+/* A step whose time is up waits: the bar says so until it is left or given more time. */
+.auto-bar[data-over=true] { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.auto-bar[data-over=true] .auto-state { font-weight: 600; color: var(--accent); }
+.auto-bar[data-over=true] .auto-clock { color: var(--accent); animation: auto-wait 1.6s ease-in-out infinite; }
+@keyframes auto-wait { 50% { opacity: .35; } }
+/* Folded down to the clock and the way on, it sits in the corner where the floating Pomodoro does. */
+.auto-bar.small { inset: auto 20px 20px auto; gap: 8px; max-width: none; margin: 0; padding: 7px 7px 7px 14px; border-radius: 16px; }
+.auto-open { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.auto-open .auto-clock { order: 0; padding: 0; font-size: 18px; }
+.auto-open .lucide { width: 15px; height: 15px; color: var(--muted); }
+.auto-open:hover .lucide { color: var(--accent); }
+/* While the bar is up, the page can scroll clear of it and what else floats at the bottom moves above it. In the classroom
+   that is the page itself and the two side panes, which scroll on their own while they stand beside the lecture. */
+body:has(.auto-bar) :is(.page, .class-grid) { padding-bottom: 84px; }
+body:has(.auto-bar:not(.small)) :is(.page, .class-grid, .lecture-pane) { padding-bottom: 112px; }
+@media (min-width: 1261px) { body:has(.auto-bar:not(.small)) .class-notes { padding-bottom: 112px; } }
+body:has(.auto-bar:not(.small)) .toast { bottom: 92px; }
+body:has(.auto-bar) .watch-float { bottom: 92px; }
+body:has(.auto-bar.small) .watch-float { bottom: 80px; }
+/* On a phone the bar takes two lines: the step with the ways out of it, then the clock and its controls. */
+@media (max-width: 760px) {
+  .auto-bar { inset: auto 8px 10px; flex-wrap: wrap; gap: 4px 8px; width: auto; max-width: none; padding: 9px 8px 9px 14px; border-radius: 16px; }
+  .auto-dots { display: none; }
+  .auto-step { flex: 1 1 calc(100% - 84px); max-width: none; }
+  .auto-fold, .auto-end { order: 1; }
+  .auto-clock { order: 2; padding: 0 6px 0 0; font-size: 20px; }
+  .auto-pause { order: 3; }
+  .auto-more { order: 4; }
+  .auto-bar > .btn.primary { order: 5; margin: 0 2px 0 auto; }
+  .auto-bar.small { inset: auto 12px 12px auto; flex-wrap: nowrap; width: max-content; }
+  .auto-bar.small > .btn.primary { margin: 0; }
+  body:has(.auto-bar:not(.small)) :is(.page, .class-grid) { padding-bottom: 136px; }
+  body:has(.auto-bar:not(.small)) .lecture-pane { padding-bottom: 25px; }
+  body:has(.auto-bar:not(.small)) .toast { bottom: 118px; }
+  body:has(.auto-bar) .watch-float { bottom: 112px; }
+  body:has(.auto-bar.small) .watch-float { bottom: 72px; }
+}

@@ -24,7 +24,7 @@ const dayKey = (offset = 0) => {
 const today = dayKey();
 
 // ---------- The stand-in ----------
-const user = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'learner@example.com',
+const user = { id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', aud: 'authenticated', role: 'authenticated', email: 'learner@example.com',
   app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 const token = () => [{ alg: 'HS256', typ: 'JWT' }, { sub: user.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 }]
   .map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.signature';
